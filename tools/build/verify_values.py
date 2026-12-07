@@ -1,0 +1,154 @@
+"""Check that every fix's final VALUE is present in a built bundle (verify_diff.py only counts changed objects and cannot see a
+fix overwritten by a later fix on the same object: that happened in test-e, 28 Nov). Usage: verify_values.py BUILT_BUNDLE [movie|og]
+Add a line to CHECKS whenever build_201.py gains a fix. Each check: (path_id, [(key path..., expected)])."""
+import sys, UnityPy, os, hashlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import verify_p3a
+EDITION = sys.argv[2] if len(sys.argv) > 2 else 'movie'
+env = UnityPy.load(sys.argv[1]); objs = {o.path_id: o for o in env.objects}
+def get(tt, path):
+    for k in path: tt = tt[k]
+    return tt
+def floats(tt, key):
+    return [v for k, v in tt['m_SavedProperties']['m_Floats'] if k == key]
+def _p11_pcm_bytes(pid):
+    import array, io, wave
+    w = wave.open(io.BytesIO(b''.join(objs[pid].read().samples.values())))
+    a = array.array('h'); raw = w.readframes(w.getnframes()); a.frombytes(raw[:len(raw) - len(raw) % 2]); return a
+def _p11_keys(c): return c['curve']['m_Curve'] if isinstance(c['curve'], dict) else c['curve']   # position-curve keyframes
+def _p11_level_ok(pid):   # P11 recall horn: about the 05close1..8 mean RMS (-13.2 dBFS), peak near the -1 dBFS limiter ceiling
+    import math
+    a = _p11_pcm_bytes(pid); s = a[::3]; db = lambda x: 20 * math.log10(x / 32768.0)
+    r, p = db(math.sqrt(sum(x * x for x in s) / len(s))), db(max(abs(x) for x in a))
+    # measured on test-n (5 Dec): RMS -14.1 / -15.4 dBFS (was -42.7 / -43.9; the limiter costs 1-2 dB in the loudest seconds), peak -0.6 / -0.7:
+    # ffmpeg alimiter holds -1 dBFS in float and the Vorbis encode overshoots 0.3-0.4 dB on decode; the game's own horns peak at 0.0 dBFS.
+    return -16.5 < r < -11.5 and p <= -0.5
+CHECKS = [
+    ('N4 uber enginecloseup restored (fix 1 superseded 3 Dec)', 3198064165557613963, lambda t: objs[t['enginecloseup']['m_PathID']].read().m_Name == 'tripod_walk_redux'),
+    ('N4 sicksound 05drunkwalk', -7847938041944315642, lambda t: t['sicksound']['m_PathID'] == 7746555519944406013),
+    ('N4 deadsound null', -7847938041944315642, lambda t: t['deadsound']['m_PathID'] == 0),
+    ('N2 EldeUber list = nonRagdollBones', 5230896124508966523, lambda t: [p['m_PathID'] for p in t['nonRagdollBonesEldeUber']] == [p['m_PathID'] for p in t['nonRagdollBones']] and len(t['nonRagdollBones']) == 95),
+    ('N1 prewarm park position moved underground', -1584121852956033815, lambda t: t['m_Father']['m_PathID'] == 0 and abs(t['m_LocalPosition']['y'] - (-5000.0)) < 1e-3 and abs(t['m_LocalPosition']['x'] - 199.0670166015625) < 1e-3 and abs(t['m_LocalPosition']['z'] - (-477.5750732421875)) < 1e-3),
+    ('3 fog M_Storm_1', -6628243403970353085, lambda t: floats(t, '_EnableFogOnTransparent') == [1.0] and '_ENABLE_FOG_ON_TRANSPARENT' in t['m_ValidKeywords']),
+    ('3 fog M_SmokePortal', -2103877481559300988, lambda t: floats(t, '_EnableFogOnTransparent') == [1.0] and '_ENABLE_FOG_ON_TRANSPARENT' in t['m_ValidKeywords']),
+    ('12 storm queue M_Storm_1', -6628243403970353085, lambda t: floats(t, '_RenderQueueType') == [3.0] and t['m_CustomRenderQueue'] == 2750 and floats(t, '_ExcludeFromTUAndAA') == [0.0]),
+    ('12 storm queue M_SmokePortal', -2103877481559300988, lambda t: floats(t, '_RenderQueueType') == [3.0] and t['m_CustomRenderQueue'] == 2750),
+    ('4 DistantThunder', -1746506405342156624, lambda t: t['MaxDistance'] == 10000.0 and t['Priority'] == 0),
+    ('4b LightningSounds', 859355710557206671, lambda t: t['MaxDistance'] == 6000.0 and t['Priority'] == 0),
+    ('5 finger chains', -1761420645069597822, lambda t: len(t['chains']) == 6 and t['bonesAreAnimated'] == 0),
+    ('5b trackers empty', -7331443826777326356, lambda t: len(t['trackers']) == 0),
+    ('6 uber horns', -7847938041944315642, lambda t: len(t['UberHornClose']) == 8 and len(t['UberHornDistant']) == 8),
+    ('7 HumansInCages[15] figure', -2084668369288665548, lambda t: t['HumansInCages'][15]['m_PathID'] == 5019747067920670272),
+    ('10 freeLookKey Alt', -2084668369288665548, lambda t: t['freeLookKey'] == 308),
+    ('8 cage npcs 6 null + 7', -5561569826777952870, lambda t: len(t['npcs']) == 13 and [x['m_PathID'] for x in t['npcs'][:6]] == [0] * 6),
+    ('9 harvest target', -2768898944031174830, lambda t: (round(t['m_LocalPosition']['x'], 2), round(t['m_LocalPosition']['y'], 2), round(t['m_LocalPosition']['z'], 2)) == (-0.71, -6.6, -6.46)),
+    ('11 storm target', -8798360544998238997, lambda t: round(t['m_LocalPosition']['x'], 1) == 871.5),
+    ('13 right sucker offscreen', 3702593883945516511, lambda t: bool(t['m_UpdateWhenOffscreen'])),
+    ('14 alien gait shake 0', -1056659070980604316, lambda t: t['gaitCameraShake'] == 0),
+    ('P2a head rotation', 5795712317114935082, lambda t: t['m_LocalRotation']['y'] == 0 and t['m_LocalRotation']['z'] == 0),
+    ('P6-D3 probe joint star (Bone.021 -> head)', -7872513333285092768, lambda t: t['m_ConnectedBody']['m_PathID'] == -4438289338571809296 and t['m_Anchor'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and abs(t['m_ConnectedAnchor']['y'] + 1.004338) < 1e-4),
+    ('P6-D3 probe head joint -> Armature (1)', 8480446338550773045, lambda t: t['m_ConnectedBody']['m_PathID'] == 5392128580021417767 and abs(t['m_Anchor']['z'] + 2.580631) < 1e-4),
+    ('P6-D3 tentacle joint star (Bone.031 -> head)', 6013859588717431018, lambda t: t['m_ConnectedBody']['m_PathID'] == 2826312150328676186 and abs(t['m_ConnectedAnchor']['y'] + 3.844814) < 1e-4),
+    ('P6-D3 tentacle head joint -> Armature', 5941241664848699920, lambda t: t['m_ConnectedBody']['m_PathID'] == 6552228426118629355 and abs(t['m_Anchor']['y'] + 5.864332) < 1e-4),
+    ('P2b hum Movin', 8228390078299712703, lambda t: t['Movin']['m_PathID'] == -7903021005161379560),
+    ('P2b hum source loop', -7903021005161379560, lambda t: bool(t['Loop']) and t['MaxDistance'] == 40.0),
+    ('P4 probe hum clip probeHover_v2', -7903021005161379560, lambda t: t['m_Resource']['m_PathID'] == 4745424344047311122 and bool(t['Loop'])),
+    ('P3 steel', 5136053055696968417, lambda t: floats(t, '_Metallic') == [1.0] and abs(floats(t, '_Smoothness')[0] - 0.82) < 1e-4 and abs(floats(t, '_NormalScale')[0] - 0.25) < 1e-4),
+    ('P3-R red opt-out adapter', -4754608537027229208, lambda t: t['m_Enabled'] == 0 and t['definition']['m_PathID'] == -8390724795833241122),
+    # creatureId = the edition's mod id + ':tripod' (ModCatalog.Validate: creatureId must start with "mod.id:"; 6 Dec 2026)
+    ('P3-R red opt-out definition', -8390724795833241122, lambda t: t['searchlightColor']['a'] == 1.0 and t['creatureId'] == 'legacy05.module3-active-26369083' + ('-og' if EDITION == 'og' else '') + ':tripod'),
+    ('P3-R adapter on root', -7137157649955446730, lambda t: any(c['component']['m_PathID'] == -4754608537027229208 for c in t['m_Component'])),
+    ('P3-R preload', 1, lambda t: -4754608537027229208 in [p['m_PathID'] for p in t['m_PreloadTable'][:dict(map(tuple, t['m_Container']))['tripod-restored']['preloadSize']]]),
+] + [
+    ('P4-L5 hole volume on Sinkhole', -6765051129927284104, lambda t: any(c['component']['m_PathID'] == 8008599845390615752 for c in t['m_Component'])),
+    ('P4-L5 hole volume passes', 8008599845390615752, lambda t: t['injectionPoint'] == 7 and [r['data']['depthCompareFunction'] for r in t['references']['RefIds']] == [4, 5, 4]),
+    ('P4-L5 chunk layer 22', -7017711796523689822, lambda t: t['m_Layer'] == 22),
+    ('P4-L5 sides layer 22', -2682641409080390059, lambda t: t['m_Layer'] == 22),
+    ('P4-L5 mask layer 2', -2798785773610967068, lambda t: t['m_Layer'] == 2),
+    ('P4-L5 preload', 1, lambda t: 8008599845390615752 in [p['m_PathID'] for p in t['m_PreloadTable']]),
+    ('P4-L1 uber Light L1', 7815622613621859278, lambda t: abs(t['m_Intensity'] - 225e6/130.6) < 1),
+    ('P4-L1 uber Light R1', -9026529424399761848, lambda t: abs(t['m_Intensity'] - 225e6/130.6) < 1),
+    ('P4-L1 uber Light L2', 4084725603133423549, lambda t: abs(t['m_Intensity'] - 225e6/130.6) < 1),
+    ('P4-L1 uber Light R2', -8735209058695867225, lambda t: abs(t['m_Intensity'] - 225e6/130.6) < 1),
+    ('P4-L1 uber Light C', 2008527662173610607, lambda t: abs(t['m_Intensity'] - 225e6/130.6) < 1),
+    ('P4-L1 uber VL L1', 8534810819182842105, lambda t: abs(t['baseIntensity'] - 6e7/130.6) < 1),
+    ('P4-L1 uber VL R1', -3386041108330933819, lambda t: abs(t['baseIntensity'] - 6e7/130.6) < 1),
+    ('P4-L1 uber VL L2', 2289543280056306335, lambda t: abs(t['baseIntensity'] - 6e7/130.6) < 1),
+    ('P4-L1 uber VL R2', 6033101797241317980, lambda t: abs(t['baseIntensity'] - 6e7/130.6) < 1),
+    ('P4-L1 uber VL C', -9088755674495672948, lambda t: abs(t['baseIntensity'] - 6e7/130.6) < 1),
+    ('P4-L1 uber HD L1', 6791648643601924141, lambda t: abs(t['m_LightDimmer'] - 3.265) < 1e-4),
+    ('P4-L1 uber HD R1', 5169925621574588565, lambda t: abs(t['m_LightDimmer'] - 3.265) < 1e-4),
+    ('P4-L1 uber HD L2', -1567414056922839998, lambda t: abs(t['m_LightDimmer'] - 3.265) < 1e-4),
+    ('P4-L1 uber HD R2', 7501772747951412645, lambda t: abs(t['m_LightDimmer'] - 3.265) < 1e-4),
+    ('P4-L1 uber HD C', 3555624500610737366, lambda t: abs(t['m_LightDimmer'] - 3.265) < 1e-4),
+    ('P4-N1 reg HD L', -7701516425423023808, lambda t: abs(t['m_LightDimmer'] - 0.025) < 1e-6),
+    ('P4-N1 reg HD C', -6580456342852483037, lambda t: abs(t['m_LightDimmer'] - 0.025) < 1e-6),
+    ('P4-N1 reg HD R', -6425873405772852231, lambda t: abs(t['m_LightDimmer'] - 0.025) < 1e-6),
+    ('P4-N2 pilot gains', -2084668369288665548, lambda t: abs(t['pilotSpotlightDirectGain29'] - 1.04) < 1e-6 and abs(t['pilotUberSpotlightDirectGain29'] - 2.08) < 1e-6),
+    ('P3-S2 storm _Alpha 1', -6628243403970353085, lambda t: floats(t, '_Alpha') == [1.0]),
+    ('P4-L5 mask lift v2', -5648752287448648138, lambda t: abs(t['m_LocalPosition']['y'] + 0.1363558) < 1e-5),
+    ('P5-B hole passes draw tripod', 8008599845390615752, lambda t: [r['data']['layerMask']['m_Bits'] for r in t['references']['RefIds']] == [0x4, 0x600000, 0x600000]),
+    ('P5-B chunks lowered', 849137144785255243, lambda t: abs(t['m_LocalPosition']['y'] + 0.1661972) < 1e-5),
+    ('P5-B walls lowered', -5338539720444585155, lambda t: abs(t['m_LocalPosition']['y'] + 0.1661972) < 1e-5),
+    ('N1 HeadMesh renderer scale 0.2 (was 100; 0.001 in 2.2.0 and 0.05 left no valid head cells, the rise crashed)', 7189446630386173905, lambda t: all(abs(t['m_LocalScale'][a] - 0.2) < 1e-6 for a in 'xyz')),
+    ('Engine hum: Hips Engine source clip tripod_engine_close_loop (1), volume 0.6', 9036293573639774777, lambda t: t['m_Resource']['m_PathID'] == 1628362830989880045 and abs(t['m_Volume'] - 0.6) < 1e-6 and t['Loop'] and t['Mute']),
+    ('Rise timing: NewIdle Horn event at 35.5 s, other events unchanged', -7575912052476302901, lambda t: [(e['functionName'], round(e['time'], 3)) for e in t['m_Events']] == [('HeadIKOn', 0.0), ('Horn', 35.5), ('AIEnable', 36.764), ('RiseFinished', 37.642)]),
+    ('Rise timing: controller Tripod IdleRaf speed 0.5', 242691819229954753, lambda t: [s['data']['m_Speed'] for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.5]),
+    ('N1 BodyMesh renderer scale 1 (was 100)', 484159112650975066, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [1.0, 1.0, 1.0]),
+    ('P12 Sinkhole root untouched (scale 2.2724 uniform)', -4928634838486288229, lambda t: all(abs(v - 2.27239990234375) < 1e-6 for v in t['m_LocalScale'].values())),
+    ('P12 rise hole top x0.85 (Ground_Mask scale x/z 0.85, y 1)', -5648752287448648138, lambda t: all(abs(t['m_LocalScale'][a] - 0.85) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
+    ('N1 RagdollSetup/HeadMesh untouched', -5502453858635196046, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [100.0, 100.0, 100.0]),
+    ('P5-C Rising music stereo + distance', 2953550898714604329, lambda t: [k['value'] for k in t['panLevelCustomCurve']['m_Curve']] == [1.0] and [k['value'] for k in t['spreadCustomCurve']['m_Curve']] == [1.0] and not t['Spatialize'] and t['MaxDistance'] == 900.0 and t['rolloffMode'] == 2),
+    ('P5-C2 Music GO pilot-mute comp', -7550899719202977543, lambda t: len(t['m_Component']) == 3 and t['m_Component'][2]['component']['m_PathID'] == 7916870889114350658 and t['m_IsActive']),
+    ('P5-C2 pilot-mute MB', 7916870889114350658, lambda t: t['m_Script']['m_PathID'] == -6026413613048472623 and t['m_GameObject']['m_PathID'] == -7550899719202977543),
+    ('P5-B2 hole gate curve', -3130467568247269541, lambda t: [(c['attribute'], c['classID'], [k['value'] for k in c['curve']['m_Curve']]) for c in t['m_FloatCurves']] == [('m_Enabled', 114, [0.0, 1.0, 0.0])] and abs(t['m_FloatCurves'][0]['curve']['m_Curve'][1]['time'] - 0.45) < 1e-4),   # third key = P11 off at 150 s
+    ('P5-B2 gate script = volume', -3130467568247269541, lambda t: t['m_FloatCurves'][0]['script']['m_PathID'] == 1232978354437531182),
+    ('P5-B shaft no decals', -706839795053427367, lambda t: '_DISABLE_DECALS' in t['m_ValidKeywords'] and t['m_CustomRenderQueue'] == 2000 and floats(t, '_SupportDecals') == [0.0]),
+    ('P5-B2 top no decals', -2812510402543123210, lambda t: '_DISABLE_DECALS' in t['m_ValidKeywords'] and t['m_CustomRenderQueue'] == 2000 and t['m_Shader']['m_PathID'] == -9131526356163373820),
+    ('P5-B smoke rate', -5669306322392331023, lambda t: [x['m_Value'] for x in t['m_PropertySheet']['m_Float']['m_Array'] if x['m_Name'] == 'spawn rate'] == [4.5]),
+    ('P5-B2 smoke low + flat', 8931049112274489021, lambda t: abs(t['m_LocalPosition']['y'] + 0.27) < 1e-5 and abs(t['m_LocalScale']['y'] - 0.052884) < 1e-5),
+    ('P5-B2 rim smoke 3', -4928634838486288229, lambda t: 2238573450991527839 in [c['m_PathID'] for c in t['m_Children']] and -701267285605384751 not in [c['m_PathID'] for c in t['m_Children']]),
+    ('P5-B2 rim smoke preload', 1, lambda t: -6068652983285215756 in [p['m_PathID'] for p in t['m_PreloadTable']]),
+    ('P5-B2 dust loop cut', 1924146781811162486, lambda t: t['EmissionModule']['rateOverTime']['scalar'] == 20.0 and t['InitialModule']['maxNumParticles'] == 100),
+    ('P5-B2 sandstorm cut', 8264692304315705706, lambda t: t['EmissionModule']['rateOverTime']['scalar'] == 150.0 and t['InitialModule']['maxNumParticles'] == 2000),
+    ('P3-S4 sinkhole top asphalt', -2812510402543123210, lambda t: dict(t['m_SavedProperties']['m_TexEnvs'])['_BaseColorMap']['m_Texture']['m_PathID'] == 5530375433573220368),
+    ('AUDIT-1 bolt light no shadow', -3794919846814203622, lambda t: t['m_Shadows']['m_Type'] == 0),
+    ('P3-S3 burn decal on rig root', 3847216336248731213, lambda t: t['m_Father']['m_PathID'] == 8086738136762672994),
+    ('P3-S3 burn decal timing', 6023590739771078878, lambda t: t['startDelay']['scalar'] == 76.0 and t['InitialModule']['startLifetime']['scalar'] == 104.0),
+]
+P5A_CHECKS = [(f'P5-A1 disc fade + centre switch {pid}', pid, lambda t: bool(t['ColorModule']['enabled']) and t['ColorModule']['gradient']['minMaxState'] == 1
+               and t['ColorModule']['gradient']['maxGradient']['m_NumColorKeys'] >= 7 and t['InitialModule']['startLifetime']['scalar'] == 250.0
+               and t['CustomDataModule']['vector0_1']['minMaxState'] == 1 and t['CustomDataModule']['vector0_1']['maxCurve']['m_Curve'][0]['value'] == 0.0)
+              for pid in (5364778223046975490, 1248774364672144610, 6405851588536274732)
+] + [(f'P5-A1 ring emission ramp {pid}', pid, lambda t: t['EmissionModule']['rateOverTime']['minMaxState'] == 1 and not t['looping'])
+     for pid in (-3418991619028338300, -702929199751971267)
+] + [(f'15 storm delay {pid}', pid, (lambda d: lambda t: t['startDelay']['scalar'] == d + 10.0)(d)) for pid, d in
+     {5364778223046975490: 0.0, 1248774364672144610: 0.0, 6405851588536274732: 0.0, -3418991619028338300: 1.0, -702929199751971267: 0.0}.items()
+] + [
+    ('P5-A2 NewStorm raised and scaled', 6880061453160544053, lambda t: round(t['m_LocalPosition']['y'], 1) == 73.4 and round(t['m_LocalScale']['x'], 2) == 50.54),
+    ('P5-A2 bolt Startpoint raised', 8910221434706028979, lambda t: round(t['Startpoint']['y'], 0) == 746.0),
+    ('P5-A2 bolt Host raised', -7987672016452942984, lambda t: round(t['m_LocalPosition']['y'], 0) == 746.0),
+    ('P5-A3 weather volume weight 1', -4487279253404721039, lambda t: t['weight'] == 1.0),
+    ('P5-A3 overcast cloud layer', 8404938506515281123, lambda t: all((t[l]['opacityR']['m_Value'], t[l]['opacityA']['m_Value']) == (0.0, 1.0) for l in ('layerA', 'layerB'))),
+    # ---- P11 (5 Dec 2026, test-n batch) ----
+    ('P11 hole gate: off 0-4.5 s, on, off again at 150 s', -3130467568247269541, lambda t: [(round(k['time'], 3), k['value']) for k in t['m_FloatCurves'][0]['curve']['m_Curve']] == [(0.0, 0.0), (0.45, 1.0), (15.0, 0.0)] and t['m_FloatCurves'][0]['path'] == ''),
+    ('P11 smoke emitters drop 3 km at 150 s with the hole closing (position curves)', -3130467568247269541, lambda t: len(t['m_PositionCurves']) == 282 and sorted(c['path'] for c in t['m_PositionCurves'] if '/' not in c['path']) == ['smoke', 'smoke (1)', 'smoke (2)', 'smoke (3)', 'smoke (4)', 'smoke rim 0', 'smoke rim 1', 'smoke rim 2']
+        and all([round(k['time'], 3) for k in _p11_keys(c)] == [0.0, 14.999, 15.0]
+                and _p11_keys(c)[0]['value'] == _p11_keys(c)[1]['value']
+                and sum((_p11_keys(c)[2]['value'][a] - _p11_keys(c)[0]['value'][a]) ** 2 for a in 'xyz') > 2500.0
+                for c in t['m_PositionCurves'] if '/' not in c['path'])),
+    ('P11 Sinkhole destroyed at 200 s (was 550)', 4147863179953254414, lambda t: t['time'] == 200.0),
+    ('P11 Sinkhole_FX destroyed at 150 s (was 550)', -6540112717637794299, lambda t: t['time'] == 150.0),
+] + ([
+    ('P11 recall1 at the close horns\' level (movie edition)', -5095958807380511965, lambda t: _p11_level_ok(-5095958807380511965)),
+    ('P11 recall2 at the close horns\' level (movie edition)', -4316190508232933374, lambda t: _p11_level_ok(-4316190508232933374)),
+    ('rise horn = the 2005 donor clip (PCM sha1 ec4a1fe0a001; checked 5 Dec)', 1840338292820522878, lambda t: hashlib.sha1(_p11_pcm_bytes(1840338292820522878)).hexdigest()[:12] == 'ec4a1fe0a001'),
+] if EDITION == 'movie' else [])
+CHECKS = CHECKS + P5A_CHECKS + verify_p3a.RISE_CHECKS + verify_p3a.EDITION_CHECKS[EDITION]
+bad = 0
+for name, pid, fn in CHECKS:
+    try: ok = bool(fn(objs[pid].read_typetree()))
+    except Exception as e: ok = False; name += f' ({type(e).__name__}: {e})'
+    print('OK  ' if ok else 'FAIL', name); bad += not ok
+print('FAILED' if bad else 'ALL VALUES PRESENT', bad)
+sys.exit(1 if bad else 0)

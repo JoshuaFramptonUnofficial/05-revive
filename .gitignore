@@ -1,0 +1,33 @@
+# Build output and anything game-derived: never commit these
+release-*/
+scratch/
+*.wotwmod
+*.bundle
+*.resource
+*.assets
+*.pkl
+analysis/
+extra-assets/
+donor/
+source/
+game-data/
+backups/
+evidence/
+venv/
+tools/venv/
+__pycache__/
+*.log
+*.snapshot
+# Documentation and agent/working notes are kept out of this repo on purpose
+docs/
+archive/
+AGENTS.md
+CLAUDE.md
+STATE.md
+Bugs.md
+NEEDS-DEVELOPER.md
+CHANGELOG.md
+.claude/
+.codex/
+.cursor/
+.kilocode/

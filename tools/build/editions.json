@@ -1,0 +1,284 @@
+{
+ "_doc": [
+  "Edition sound table for tools/build/build_201.py (pass 3, 29 Nov 2026). Paths are relative to pack_root; clip = AudioClip path id in the",
+  "1.3.1 bundle; old_name is asserted before the swap. Every array/field that references a clip object hears the new sound",
+  "(e.g. 05close1..8 = healthyhorns = closehorns = battleHorns = answerHorns = crowdSpottedHorns = UberHornClose after fix 6).",
+  "To change a sound: edit src. To add one: add an entry with the clip path id (see scratch/P3a/clips.json or analysis/data/clipnames.txt).",
+  "Names are kept (game code compares references) EXCEPT where a name is in TripodAIController.HornGain29 per-name trim table (Horn_Clean_*, horn_nrmlRng_healthy_1, horn_closeRng_damaged_*, hornyHorns, ...): those entries get new_name.",
+  "gain_db / limit_db (dB before the Vorbis encode; limit_db = -1 dBFS alimiter) match the average loudness (ebur128 LUFS) of each replaced original (pass 5, measurements in handoff/findings/P5-E-og.md)."
+ ],
+ "pack_root": "extra-assets/2005_Tripod_Sound_Pack/2005 Tripod Sound Pack",
+ "quality": 50,
+ "rising_music": {
+  "_doc": "both editions: fix_rising_music() in scratch/P3a/fixes_p3a.py",
+  "src": "extra-assets/04_Rising_Old.ogg",
+  "quality": 70,
+  "lead_silence": 29.0,
+  "clip": 8682140904801167116,
+  "old_name": "Loop_Atrocious_Creature",
+  "new_name": "04_Rising_Old"
+ },
+ "editions": {
+  "movie": {
+   "_doc": "current mod sounds (2005 movie sounds): no clip swaps",
+   "clips": []
+  },
+  "og": {
+   "_doc": "OG Movie Sounds edition: the actual movie sounds (extra-assets/2005_Tripod_Sound_Pack, trimmed from the movie by Jaybe)",
+   "clips": [
+    {
+     "clip": 686922064917568163,
+     "old_name": "05close1",
+     "src": "horns/healthy/closerange/05close1.ogg",
+     "gain_db": 11.0,
+     "limit_db": -1.0
+    },
+    {
+     "clip": -8204749759935919874,
+     "old_name": "05close2",
+     "src": "horns/healthy/closerange/05close2.ogg",
+     "gain_db": 3.5,
+     "limit_db": -1.0
+    },
+    {
+     "clip": -6510141658876996450,
+     "old_name": "05close3",
+     "src": "horns/healthy/closerange/05close3.ogg",
+     "gain_db": 7.8,
+     "limit_db": -1.0
+    },
+    {
+     "clip": 954669750394470403,
+     "old_name": "05close4",
+     "src": "horns/healthy/closerange/05close4.ogg",
+     "gain_db": 3.1,
+     "limit_db": -1.0
+    },
+    {
+     "clip": 8406896395525057191,
+     "old_name": "05close5",
+     "src": "horns/healthy/closerange/05close5.ogg",
+     "gain_db": 7.5
+    },
+    {
+     "clip": 4139994785874842969,
+     "old_name": "05close6",
+     "src": "horns/healthy/closerange/05close6.ogg",
+     "gain_db": 2.7,
+     "limit_db": -1.0
+    },
+    {
+     "clip": -6284859415981491693,
+     "old_name": "05close7",
+     "src": "horns/healthy/closerange/05close7.ogg",
+     "gain_db": 7.1
+    },
+    {
+     "clip": -6414172787241695994,
+     "old_name": "05close8",
+     "src": "horns/healthy/closerange/05close8.ogg",
+     "gain_db": 2.6,
+     "limit_db": -1.0
+    },
+    {
+     "clip": -7321498116400370040,
+     "old_name": "05far1",
+     "src": "horns/healthy/farrange/05far1.ogg",
+     "gain_db": 1.6
+    },
+    {
+     "clip": 9068240478597293509,
+     "old_name": "05far2",
+     "src": "horns/healthy/farrange/05far2.ogg",
+     "gain_db": -0.5
+    },
+    {
+     "clip": 6717413069090391839,
+     "old_name": "05far3",
+     "src": "horns/healthy/farrange/05far3.ogg",
+     "gain_db": 1.3
+    },
+    {
+     "clip": 3494325241462529257,
+     "old_name": "05far4",
+     "src": "horns/healthy/farrange/05far4.ogg",
+     "gain_db": -0.4
+    },
+    {
+     "clip": -1231960575307702442,
+     "old_name": "05far5",
+     "src": "horns/healthy/farrange/05far5.ogg",
+     "gain_db": 2.2
+    },
+    {
+     "clip": 6572612497072196746,
+     "old_name": "05far6",
+     "src": "horns/healthy/farrange/05far6.ogg",
+     "gain_db": -1.0
+    },
+    {
+     "clip": 1276421532012377993,
+     "old_name": "05far7",
+     "src": "horns/healthy/farrange/05far7.ogg",
+     "gain_db": 2.4
+    },
+    {
+     "clip": 2570325024702942885,
+     "old_name": "05far8",
+     "src": "horns/healthy/farrange/05far8.ogg",
+     "gain_db": 1.3
+    },
+    {
+     "clip": -7979112412908518942,
+     "old_name": "05closedamaged1",
+     "src": "horns/damaged/closerange/05closedamaged1.ogg",
+     "gain_db": 1.0
+    },
+    {
+     "clip": -94380560327946060,
+     "old_name": "05closedamaged2",
+     "src": "horns/damaged/closerange/05closedamaged2.ogg",
+     "gain_db": 1.0,
+     "limit_db": -1.0
+    },
+    {
+     "clip": 1751708419511615132,
+     "old_name": "05closedamaged3",
+     "src": "horns/damaged/closerange/05closedamaged3.ogg",
+     "gain_db": 1.2
+    },
+    {
+     "clip": -1918846089327582572,
+     "old_name": "05closedamaged4",
+     "src": "horns/damaged/closerange/05closedamaged4.ogg",
+     "gain_db": 1.2
+    },
+    {
+     "clip": -2113974992242139924,
+     "old_name": "05closedamaged5",
+     "src": "horns/damaged/closerange/05closedamaged5.ogg",
+     "gain_db": 2.9
+    },
+    {
+     "clip": -6097611668214077042,
+     "old_name": "05closedamaged6",
+     "src": "horns/damaged/closerange/05closedamaged6.ogg",
+     "gain_db": 1.5
+    },
+    {
+     "clip": 8394609552942475781,
+     "old_name": "05closedamaged7",
+     "src": "horns/damaged/closerange/05closedamaged7.ogg",
+     "gain_db": -0.7
+    },
+    {
+     "clip": -726878201336825816,
+     "old_name": "05closedamaged8",
+     "src": "horns/damaged/closerange/05closedamaged8.ogg",
+     "gain_db": 0.2
+    },
+    {
+     "clip": -3951698057820077262,
+     "old_name": "05fardamaged1",
+     "src": "horns/damaged/farrange/05fardamaged1.ogg",
+     "gain_db": 1.3
+    },
+    {
+     "clip": 206981945013171506,
+     "old_name": "05fardamaged2",
+     "src": "horns/damaged/farrange/05fardamaged2.ogg",
+     "gain_db": 0.9
+    },
+    {
+     "clip": 7289771436103970715,
+     "old_name": "05fardamaged3",
+     "src": "horns/damaged/farrange/05fardamaged3.ogg",
+     "gain_db": 0.3
+    },
+    {
+     "clip": -1085960272040427378,
+     "old_name": "05fardamaged4",
+     "src": "horns/damaged/farrange/05fardamaged4.ogg",
+     "gain_db": 1.1
+    },
+    {
+     "clip": 5945266737750873129,
+     "old_name": "05fardamaged5",
+     "src": "horns/damaged/farrange/05fardamaged5.ogg",
+     "gain_db": 0.4
+    },
+    {
+     "clip": -6697133316988948087,
+     "old_name": "05fardamaged6",
+     "src": "horns/damaged/farrange/05fardamaged6.ogg",
+     "gain_db": 1.1
+    },
+    {
+     "clip": -5116890754245735528,
+     "old_name": "05fardamaged7",
+     "src": "horns/damaged/farrange/05fardamaged7.ogg",
+     "gain_db": -0.3
+    },
+    {
+     "clip": 1153611419395119578,
+     "old_name": "05fardamaged8",
+     "src": "horns/damaged/farrange/05fardamaged8.ogg",
+     "gain_db": 0.0
+    },
+    {
+     "clip": -7935892896860883820,
+     "old_name": "05distant",
+     "src": "horns/05distant.ogg",
+     "gain_db": -0.6
+    },
+    {
+     "clip": -5095958807380511965,
+     "old_name": "05recall1",
+     "src": "horns/05recall1.ogg",
+     "gain_db": 1.4
+    },
+    {
+     "clip": -4316190508232933374,
+     "old_name": "05recall2",
+     "src": "horns/05recall2.ogg",
+     "gain_db": -0.2
+    },
+    {
+     "clip": 5624074271842171806,
+     "old_name": "tripod blood spray v3",
+     "src": "other stuff/05bloodspray.ogg",
+     "gain_db": 7.9,
+     "limit_db": -1.0
+    },
+    {
+     "clip": 7425352382302704557,
+     "old_name": "horn_closeRng_healthy_1",
+     "src": "horns/hornyHorns.ogg",
+     "gain_db": 12.2,
+     "limit_db": -1.0
+    },
+    {
+     "clip": 1840338292820522878,
+     "old_name": "horn_nrmlRng_healthy_1",
+     "src": "horns/hornyHorns.ogg",
+     "new_name": "05hornyHorns",
+     "gain_db": 7.1
+    },
+    {
+     "clip": 4416591281075964200,
+     "old_name": "horn_far_healthy_1",
+     "src": "horns/hornyHorns.ogg",
+     "gain_db": 7.1
+    }
+   ],
+   "identical_already": {
+    "walk/05shutdown.ogg": "05shutdown (TripodAIController.shutdown) decodes identical (corr 1.00)",
+    "walk/05drunkwalk.ogg": "05drunkwalk (TripodAIController.deadsound) identical (corr 1.00)",
+    "walk/05walkcycle.ogg": "clean_walk (walk loop, Armature/Root source) identical (corr 0.99)"
+   },
+   "unmapped": {
+    "horns/healthy/normalrange/05normal2..8.ogg": "no normal-range bank in the game code; 05normal1 no longer used (rise middle tier is now hornyHorns)"
+   }
+  }
+ }
+}
