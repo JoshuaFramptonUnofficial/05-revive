@@ -39,5 +39,8 @@ Every build runs `verify_values.py` (the final value of every change) and `verif
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md). Short version: find the mechanism first, make the smallest change, add a verify line, and say how you tested it in game.
 
+## Videos and streams
+Make them. Monetized is fine. Just credit **Project 05 Revive by @framptonbtw** and put the official download link in the description.
+
 ## License
-[05 Revive Source License](LICENSE): free to read, build for yourself and send pull requests; no redistributing built mods, credit required, no selling.
+[05 Revive Source License](LICENSE): free to read, build for yourself and send pull requests. Videos and streams featuring the mod are encouraged, monetized ones too: just credit it and link the official download. No redistributing built mods and no selling the mod itself.
