@@ -93,7 +93,7 @@ CHECKS = [
     ('N1 HeadMesh renderer scale 0.2 (was 100; 0.001 in 2.2.0 and 0.05 left no valid head cells, the rise crashed)', 7189446630386173905, lambda t: all(abs(t['m_LocalScale'][a] - 0.2) < 1e-6 for a in 'xyz')),
     ('Engine hum: Hips Engine source clip tripod_engine_close_loop (1), volume 0.6', 9036293573639774777, lambda t: t['m_Resource']['m_PathID'] == 1628362830989880045 and abs(t['m_Volume'] - 0.6) < 1e-6 and t['Loop'] and t['Mute']),
     ('Rise timing: NewIdle Horn event at 35.5 s, other events unchanged', -7575912052476302901, lambda t: [(e['functionName'], round(e['time'], 3)) for e in t['m_Events']] == [('HeadIKOn', 0.0), ('Horn', 35.5), ('AIEnable', 36.764), ('RiseFinished', 37.642)]),
-    ('Rise timing: controller Tripod IdleRaf speed 0.5', 242691819229954753, lambda t: [s['data']['m_Speed'] for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.5]),
+    ('Rise timing: controller Tripod idle state speed 0.5', 242691819229954753, lambda t: [s['data']['m_Speed'] for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.5]),
     ('N1 BodyMesh renderer scale 1 (was 100)', 484159112650975066, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [1.0, 1.0, 1.0]),
     ('P12 Sinkhole root untouched (scale 2.2724 uniform)', -4928634838486288229, lambda t: all(abs(v - 2.27239990234375) < 1e-6 for v in t['m_LocalScale'].values())),
     ('P12 rise hole top x0.85 (Ground_Mask scale x/z 0.85, y 1)', -5648752287448648138, lambda t: all(abs(t['m_LocalScale'][a] - 0.85) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),

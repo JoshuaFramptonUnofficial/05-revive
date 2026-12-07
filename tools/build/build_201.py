@@ -398,10 +398,10 @@ def fix_engine_idle_hum():
 
 # ---- Rise timing (7 Dec 2026, user: movement should unlock soon after the horn). TripodAIController.ServerTriggerRiseHotStart (the only thing that clears RiseTripod
 # and releases walking) is called by <SprayDust> after fixed waits 26 + 5 + 105 s from RiseUp, about 148 s after the rise starts in the live trace; no animation event can call it.
-# The mod's idle clip 'Armature|NewIdle' (state IdleRaf of controller 'Tripod', speed 0.9) finished the rise (RiseFinished) about 111 s in, with the horn at 92 s. Halving the idle speed
+# The mod's idle clip 'Armature|NewIdle' (the idle state of controller 'Tripod', speed 0.9) finished the rise (RiseFinished) about 111 s in, with the horn at 92 s. Halving the idle speed
 # and moving the horn to the end of the clip puts RiseFinished at about 144 s and the horn about 8 s before the unlock.
 RISE_IDLE_CLIP = -7575912052476302901       # AnimationClip 'Armature|NewIdle' 41.71 s, events HeadIKOn 0.0, Horn 21.332, AIEnable 36.764, RiseFinished 37.642
-RISE_CTRL = 242691819229954753              # AnimatorController 'Tripod' (one layer, state IdleRaf = name hash 951016368, speed 0.9)
+RISE_CTRL = 242691819229954753              # AnimatorController 'Tripod' (one layer, idle state = name hash 951016368, speed 0.9)
 RISE_IDLE_SPEED = 0.5
 RISE_HORN_TIME = 35.5
 def fix_rise_idle_timing():
@@ -412,7 +412,7 @@ def fix_rise_idle_timing():
     hit = [s['data'] for sm in ct['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368]
     assert len(hit) == 1 and abs(hit[0]['m_Speed'] - 0.9) < 1e-6, [h['m_Speed'] for h in hit]
     hit[0]['m_Speed'] = RISE_IDLE_SPEED; co.save_typetree(ct)
-    print(f'Rise timing. NewIdle: Horn event 21.332 -> {RISE_HORN_TIME} s; controller Tripod state IdleRaf speed 0.9 -> {RISE_IDLE_SPEED} (RiseFinished about 111 s -> 144 s after the rise starts, hot start unlock stays at about 148 s)')
+    print(f'Rise timing. NewIdle: Horn event 21.332 -> {RISE_HORN_TIME} s; controller Tripod the idle state speed 0.9 -> {RISE_IDLE_SPEED} (RiseFinished about 111 s -> 144 s after the rise starts, hot start unlock stays at about 148 s)')
 
 RAGDOLL_TRANSITION = 5230896124508966523   # 2005TripodRestored/RagdollSetup: RagdollTransition
 def fix_uber_death_build():
