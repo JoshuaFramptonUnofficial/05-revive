@@ -42,5 +42,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Short version: find the mechanism first,
 ## Videos and streams
 Make them. Monetized is fine. Just credit **Project 05 Revive by @framptonbtw** and put the official download link in the description.
 
+## Copyright and DMCA
+If you own something that is used here and want it removed, message **@framptonbtw** on Discord and it will be dealt with promptly.
+
 ## License
 [05 Revive Source License](LICENSE): free to read, build for yourself and send pull requests. Videos and streams featuring the mod are encouraged, monetized ones too: just credit it and link the official download. No redistributing built mods and no selling the mod itself.
