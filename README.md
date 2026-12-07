@@ -2,7 +2,7 @@
 
 Source for **Project 05 Revive**, a *War of the Worlds: Red Horizon* mod that brings back the original 2005 tripods. Mod by [@framptonbtw](https://github.com/JoshuaFramptonUnofficial). Model credit: EldeBH and Flipswitch Games.
 
-**Want to play it?** Download the mod from this repo's [Releases](../../releases) page, or from the project website: <https://joshuaframptonunofficial.github.io/wotw-mods/>. Only download it from those two places.
+**Want to play it?** Download the mod from this repo's [Releases](https://github.com/JoshuaFramptonUnofficial/05-revive/releases) page, or from the project website: <https://joshuaframptonunofficial.github.io/wotw-mods/>. Only download it from those two places.
 
 This repo is for people who want to fix bugs or add features. It holds the build scripts: they take the original "2005 Tripod Restored" bundle and apply every change on top of it with [UnityPy](https://github.com/K0lb3/UnityPy), then check the result and package it as a `.wotwmod`. No game files or bundles are in the source tree itself (built mods are only attached to Releases) and none may be added (see [LICENSE](LICENSE)).
 
