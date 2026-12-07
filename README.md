@@ -23,6 +23,8 @@ export WOTW_GAME_DIR="C:/Program Files (x86)/Steam/steamapps/common/The War of t
 ```
 Other optional variables used by helper scripts: `WOTW_DONOR_DIR`, `WOTW_DONOR_DLL`, `WOTW_GAME_DATA`, `WOTW_APPMANIFEST`, `WOTW_UNITY_HUB`.
 
+**New to this, or to modding?** Open the repo in an AI coding agent and give it the starter prompt in [prompt.md](prompt.md). It will set up the environment, learn the project and write working notes for you. Treat it as a helper, not an authority: read what it produces, check that each fix comes with evidence and passes `verify_values` and `verify_diff`, and test it in game yourself before opening a PR. Don't send changes you don't understand.
+
 ## Build a test mod
 ```bash
 bash tools/build/build_all.sh test-a 2.2.1        # both editions into scratch/builds/test-a/
