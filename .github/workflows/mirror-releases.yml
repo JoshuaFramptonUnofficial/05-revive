@@ -1,0 +1,85 @@
+name: Mirror upstream releases
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
+
+concurrency:
+  group: mirror-upstream-releases
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror releases and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: JoshuaFramptonUnofficial/wotw-mods
+          TARGET_REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          temporary_directory="$(mktemp -d)"
+          trap 'rm -rf "$temporary_directory"' EXIT
+
+          gh api --paginate "repos/${SOURCE_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | @base64' |
+          while IFS= read -r encoded_release; do
+            release="$(printf '%s' "$encoded_release" | base64 --decode)"
+            tag="$(jq -r '.tag_name' <<< "$release")"
+            encoded_tag="$(jq -rn --arg tag "$tag" '$tag | @uri')"
+            release_endpoint="repos/${TARGET_REPOSITORY}/releases/tags/${encoded_tag}"
+            create_payload="${temporary_directory}/create.json"
+            update_payload="${temporary_directory}/update.json"
+            asset_directory=""
+
+            if [[ "$(jq '.assets | length' <<< "$release")" -gt 0 ]]; then
+              asset_directory="${temporary_directory}/assets"
+              mkdir -p "$asset_directory"
+              gh release download "$tag" \
+                --repo "$SOURCE_REPOSITORY" \
+                --dir "$asset_directory"
+            fi
+
+            jq --arg target "$TARGET_BRANCH" \
+              '{tag_name, target_commitish: $target, name: (.name // .tag_name), body: (.body // ""), draft: false, prerelease}' \
+              <<< "$release" > "$create_payload"
+            jq \
+              '{name: (.name // .tag_name), body: (.body // ""), draft: false, prerelease}' \
+              <<< "$release" > "$update_payload"
+
+            if destination_release="$(gh api "$release_endpoint")"; then
+              release_id="$(jq -r '.id' <<< "$destination_release")"
+              destination_release="$(gh api --method PATCH \
+                "repos/${TARGET_REPOSITORY}/releases/${release_id}" \
+                --input "$update_payload")"
+            else
+              destination_release="$(gh api --method POST \
+                "repos/${TARGET_REPOSITORY}/releases" \
+                --input "$create_payload")"
+            fi
+
+            if [[ -n "$asset_directory" ]]; then
+              while IFS= read -r -d '' asset; do
+                gh release upload "$tag" "$asset" \
+                  --repo "$TARGET_REPOSITORY" \
+                  --clobber
+              done < <(find "$asset_directory" -type f -print0)
+              rm -rf "$asset_directory"
+            fi
+
+            jq -r --argjson source "$release" \
+              '.assets[] as $asset | select(($source.assets | map(.name) | index($asset.name)) == null) | $asset.id' \
+              <<< "$destination_release" |
+            while IFS= read -r asset_id; do
+              gh api --method DELETE \
+                "repos/${TARGET_REPOSITORY}/releases/assets/${asset_id}"
+            done
+          done
