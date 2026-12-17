@@ -6,10 +6,11 @@ The og edition also sets its own creatureId (mod.id + ':tripod'; 6 Dec 2026): Mo
 "mod.id:", and build_201.py RED_OPTOUT_CREATURE_ID gives the bundle's red-lamp definition asset the same value."""
 import sys, json, hashlib, zipfile
 a = sys.argv[1:]
-sets = {}; append = None; pos = []
+sets = {}; adds = {}; append = None; pos = []
 i = 0
 while i < len(a):
     if a[i] == '--set': k, v = a[i + 1].split('=', 1); sets[k] = v; i += 2
+    elif a[i] == '--add-json': k, v = a[i + 1].split('=', 1); adds[k] = json.loads(v); i += 2   # manifest key the published mod.json lacks (JSON value)
     elif a[i] == '--readme-append': append = a[i + 1]; i += 2
     else: pos.append(a[i]); i += 1
 bundle, pub_modjson, readme, out = pos[:4]
@@ -18,6 +19,7 @@ m = json.load(open(pub_modjson, encoding='utf8')); m['bundleSha256'] = h
 for k, v in sets.items():
     assert k in m, k
     m[k] = v
+m.update(adds)
 rd = open(readme, 'rb').read()
 if append: rd += b'\r\n' + open(append, 'rb').read()
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:

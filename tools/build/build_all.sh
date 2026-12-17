@@ -18,7 +18,9 @@ SRC="${WOTW_SOURCE_BUNDLE:-source/source-bundle-1.3.1.bundle}"
 DONOR="${WOTW_DONOR_DATA:-donor/War of the Worlds_Data}"
 case "$TAG" in v[0-9]*) OUT="release-${TAG#v}";; *) OUT="scratch/builds/$TAG";; esac   # releases live in the main folder, test builds in scratch
 mkdir -p "$OUT" "scratch/build-$TAG"
-VSET=(--set "version=$VERSION" --set "bundleFile=legacy05-$VERSION.bundle")
+# Game build 27459165 (17 Dec 2026) runs Unity 6000.7.0f1 and ModCatalog.Validate compares mod.json unityVersion to it exactly; hideRiseLava is a new manifest flag
+# (user confirmed 17 Dec, test-u8: the rubble and lava caps on the head are gone with it).
+VSET=(--set "version=$VERSION" --set "bundleFile=legacy05-$VERSION.bundle" --set "unityVersion=6000.7.0f1" --add-json "hideRiseLava=true")
 # every build gets the in-game description and the per-edition README
 DESC_MOVIE="Project 05 Revive - the original 2005 tripods brought back and overhauled: arrival and rise, cages, tentacles, aliens, probe, heat rays and horns, with a bigger storm, a rise shaft and many fixes."
 DESC_OG="Project 05 Revive - OG Movie Sounds: the same mod with the original movie sounds for the horns, rise horn and blood spray. Install only one edition."

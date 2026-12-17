@@ -273,7 +273,12 @@ def fix_rising_music_3d():
 # 6 Dec night, root cause of 'modded tripods cannot move after a rise': EldePodHeadSurface.FromMesh drops every triangle whose
 # edge is under 1e-5 after the renderer scale (matrix scale = renderer scale x 0.005). 0.001 (2.2.0) and 0.05 (test-u) both gave 0 valid cells (live: 'LAB' sweep), so BuildCrumbs
 # threw IndexOutOfRange on an empty candidate list, killed RiseUp and left RiseTripod=1 (no movement). Live sweep: 0.05 -> 0 cells, 0.1 -> 0, 0.2 -> 245, 0.4 -> 1154, >=0.8 -> full.
-# 0.2 is the smallest size that leaves a few valid cells (enough for the crumb sampler) while the shell stays small and hidden; 1.0 = red cap visible.
+# 0.2 was the smallest size that leaves a few valid cells (enough for the crumb sampler) while the shell stays small and hidden; 1.0 = red cap visible.
+# 17 Dec (game build 27459165, user): at 0.2 the Earth Cap is head-sized again and brown flat patches stay on the standing tripod's head; hiding Head/Earth Cap and
+# Head/Shed Rubble live removed them. Mechanism (read from EldePodRiseShed.BuildLayers): the cap is a grid of cells that shed during the rise; at 0.2 only ~245 of 1200
+# cells have head surface under them, the invalid cells never shed and remain as patches. The red Lava Layer is no longer a reason for the small scale: the manifest
+# flag hideRiseLava (build_all.sh) makes BuildLayers skip creating it. TRIED 1.0 (test-u10, 17 Dec): did NOT remove the cap (the shed's soil mass stays at 0.141, the layers
+# die only below 0.05; the cap is head-sized at 0.2 and at 1.0). Back to 0.2, the value shipped in 2.2.1 that is proven to let the tripod move after the rise.
 N1_HEAD_SHELL_SCALE = 0.2
 N1_SCALE_T = {7189446630386173905: '2005TripodRestored/HeadMesh', 484159112650975066: '2005TripodRestored/BodyMesh'}
 def fix_n1_renderer_scale():
@@ -1094,6 +1099,39 @@ def fix_rising_music_pilot_mute():
     ab.save_typetree(tab)
     print(f'P5-C2. Music GO: DisableifExterminator {ids["component"]} (script {ids["script"]}) added; silent while the local player pilots a pod')
 
+# ---- 17 Dec 2026 (game build 27459165): no rise shell for the 2005 tripod (the brown Earth Cap that never sheds) -------------------------------
+# On this build EldePodRiseShed.BeginForRise (legacy path) builds the head surface from SkinnedMeshRenderer.BakeMesh (the posed head), so the old renderer-scale
+# trick no longer shrinks the cap (same 46 m cap at scale 0.2 and 1.0); the shed's soil mass stays at 0.141 (layers are destroyed only below 0.05), so the brown
+# Earth Cap stays for good (user: not an issue on the previous build). BeginForRise takes GetComponentInChildren<UberpodHeadForcer>(ai, true).headToReplace and
+# returns with no shell when it is null. UberPodSwitcher keeps its OWN serialized reference to the original forcer ("fuc") and calls UberPodify only through it
+# (ConvertToUber, Start: checked by scanning the call sites), so the Uberpod head swap does not depend on which forcer GetComponentInChildren finds.
+# Fix: a second UberpodHeadForcer on the ROOT object (components of the root come before those of its children), a copy of the original with headToReplace = null.
+# Everything else on the copy (mesh, materials, RagdollHead) stays as on the original. UNTESTED IN GAME: the rise must still finish and the tripod must move.
+NOSHELL_ROOT = -7137157649955446730          # GameObject 2005TripodRestored (TripodAIController, UberPodSwitcher, ...)
+def _noshell_pid(tag):
+    return int.from_bytes(_hashlib.md5(('p05-no-shell:' + tag).encode()).digest()[:8], 'little', signed=True)
+def fix_rise_shell_none():
+    orig = objs[LAVA_FORCER]; sf = orig.assets_file
+    assert orig.type.name == 'MonoBehaviour' and cls(orig) == 'UberpodHeadForcer'
+    assert tree(orig)['headToReplace']['m_PathID'] == LAVA_HEAD_SMR, 'the original forcer must keep pointing at the head'
+    go = objs[NOSHELL_ROOT]; tgo = tree(go); assert tgo['m_Name'] == '2005TripodRestored'
+    pid = _noshell_pid('forcer'); assert pid not in objs, 'path id clash'
+    pp = lambda p: {'m_FileID': 0, 'm_PathID': p}
+    data = _copy.deepcopy(tree(orig)); data['m_GameObject'] = pp(NOSHELL_ROOT); data['headToReplace'] = pp(0)
+    o = _OR(sf, orig.reader, pid, orig.type_id, orig.serialized_type, orig.class_id, orig.type, 0, 0, None, None)
+    o.save_typetree(data); sf.objects[pid] = o
+    tgo['m_Component'].append({'component': pp(pid)}); go.save_typetree(tgo)
+    ab = [x for x in env.objects if x.type == _CID.AssetBundle]; assert len(ab) == 1
+    ab = ab[0]; tab = tree(ab)
+    ent = [v for k, v in tab['m_Container'] if v['asset']['m_PathID'] == NOSHELL_ROOT]; assert len(ent) == 1
+    ent = ent[0]; end = ent['preloadIndex'] + ent['preloadSize']
+    tab['m_PreloadTable'][end:end] = [pp(pid)]
+    for k, v in tab['m_Container']:
+        if v is ent: v['preloadSize'] += 1
+        elif v['preloadIndex'] >= end: v['preloadIndex'] += 1
+    ab.save_typetree(tab)
+    print(f'U7. rise shell off for the 2005 tripod: second UberpodHeadForcer {pid} on the root with headToReplace = null (original {LAVA_FORCER} untouched, UberPodSwitcher.fuc still uses it)')
+
 # ---- AUDIT-1: lightning-bolt point light casts no shadows (frame spike at every sky strike) --------------------------------
 # Light on RisingTripod/StormObjects (1)/Thunder_And_Lightning (1)/lightning_bolt sky1 (1)/lightning bolt light: Point, hard shadows,
 # range 30000 m, intensity 48. Active with the bolt GO at each strike; lightning_bolt.refresh_light_obj never uses it (light_obj is
@@ -1690,6 +1728,34 @@ def fix_lamp_night_parity():
     print(f'P4-N1/N2. regular lamps lightDimmer 0.02 -> 0.025 (game value); pilot gains 1.0/2.0 -> {1.0*PILOT_GAIN_X:g}/{2.0*PILOT_GAIN_X:g}')
 # ===== end P4-lights =====================================================================================================
 
+# ===== Game update 27459165 (Unity 6000.7.0f1, 17 Dec 2026) ===========================================================
+# The game's loader rejects VFX Graph assets older than its runtime version: Player.log "The VisualEffectAsset (smoke) was compiled with an
+# outdated version of the Visual Effect Graph. It needs to be rebuilt." Every VisualEffectAsset in the bundle carries m_Infos.m_RuntimeVersion 41,
+# the game's own assets (resources.assets, same names) carry 43. Diffing mod vs game copies of smoke, Dust, BloodSpray, OrangeFluid, DustBlow,
+# Butterfly_Flock and Leaves_Falling showed the compiled data identical apart from the version number and the shader PPtrs, so the stamp is enough
+# (user confirmed 17 Dec: smoke and the other effects are back). Rebuilding in the editor is the proper route and needs the new Mod SDK.
+VFX_RUNTIME_VERSION_FROM, VFX_RUNTIME_VERSION_TO = 41, 43
+def fix_vfx_runtime_version():
+    n = 0
+    for o in env.objects:
+        if o.class_id != 2058629509: continue   # VisualEffectAsset
+        tt = tree(o); inf = tt['m_Infos']
+        assert inf['m_RuntimeVersion'] == VFX_RUNTIME_VERSION_FROM, (tt['m_Name'], inf['m_RuntimeVersion'])
+        inf['m_RuntimeVersion'] = VFX_RUNTIME_VERSION_TO; o.save_typetree(tt); n += 1
+    assert n == 10, n
+    print(f'U7. {n} VisualEffectAssets m_RuntimeVersion {VFX_RUNTIME_VERSION_FROM} -> {VFX_RUNTIME_VERSION_TO}')
+# The storm looked very low resolution on the new game build. Its big textures have mipmap streaming on (the 4096x4096 10x10 flipbook
+# T_Storm_1_Render All_10x10_Edit, 13 mips); a streamed texture can sit at a low mip. Streaming off loads every mip (a few MB). HYPOTHESIS until tested.
+STORM_STREAM_OFF = {-8916687446854641730: 'T_Storm_1_Render All_10x10_Edit', -8671402995783633000: 'T_Storm_1_Motion Vector_10x10',
+                    -7710729333132861649: 'WispySmoke03b_8x8', -868931341642249983: 'cloud3', 2504696263614817220: 'T_SmokePortal'}
+def fix_storm_texture_streaming():
+    for pid, name in STORM_STREAM_OFF.items():
+        o = objs[pid]; assert o.type.name == 'Texture2D' and o.peek_name() == name, (pid, name)
+        tt = tree(o); assert tt['m_StreamingMipmaps'] is True or tt['m_StreamingMipmaps'] == 1, (name, tt['m_StreamingMipmaps'])
+        tt['m_StreamingMipmaps'] = False; o.save_typetree(tt)
+    print(f'U7. mipmap streaming off on {len(STORM_STREAM_OFF)} storm and cloud textures')
+# ===== end game update 27459165 ==========================================================================================
+
 fix_engine_sounds()   # N4 (3 Dec round 3): supersedes fix_uber_engine() (no longer called, hum restored by leaving it alone)
 fix_rise_idle_timing()   # 7 Dec (user): horn right before the movement unlock
 fix_engine_idle_hum()   # 6 Dec night (user): engine loop on the Hips 'Engine' source, which had no clip
@@ -1702,7 +1768,8 @@ fix_storm_fog()
 fix_thunder_range()
 fix_arm_chains()
 fix_arm_trackers()
-fix_uber_horns()
+# fix_uber_horns()   # fix 6 (28 Nov) swapped the Uberpod's own horn arrays for the 2005 tripod horns. USER 17 Dec: Uberpods must play the Uberpod sounds, not the tripod ones,
+#                    # so the game's own UberHornClose (27) / UberHornDistant (16) stay as shipped in the bundle. The function is kept for reference.
 fix_recall_horn_level()   # P11 (5 Dec): 05recall1/2 mastered ~30 dB under the other horns (movie edition)
 fix_cage_figure()
 fix_cage_order()
@@ -1732,12 +1799,15 @@ fix_rising_music()
 fix_rising_music_3d()   # 6 Dec: stereo with volume by distance (was defined, not called)
 fix_uber_red_optout()
 fix_rising_music_pilot_mute()   # P5-C2 after the red-lamp opt-out (that fix asserts the pristine preload table size)
+fix_rise_shell_none()   # 17 Dec: after the red-lamp opt-out (root GameObject component count) and the pilot mute (preload table)
 fix_rise_hole_portal()
 fix_rise_hole_gate()
 fix_rise_hole_nodecals()
 fix_rise_smoke()
 fix_rise_hole_close()   # P11 (5 Dec): after the smoke fix, so the rim emitters it adds are switched off too
 fix_rise_hole_radius()  # 6 Dec: hole top -15% (Ground_Mask only, after the portal fix that lifts the mask)
+fix_vfx_runtime_version()   # 17 Dec: game update 27459165 (VFX Graph runtime 43)
+fix_storm_texture_streaming()   # 17 Dec: storm looked low resolution after the update (hypothesis)
 if EDITION == 'og': apply_edition_og()
 flush_clip_data()
 with open(out, 'wb') as f: f.write(env.file.save(packer='lz4'))

@@ -1,8 +1,17 @@
-PROJECT 05 REVIVE 2.2.1
+PROJECT 05 REVIVE 2.2.2
 by @framptonbtw
 
 The original 2005 tripod for War of the Worlds, with its arrival, drain needle,
 cages, tentacles, aliens, probe, heat rays and horns.
+
+What's new in 2.2.2
+
+Fixed
+- Works with the latest game update again (the mod showed as unavailable)
+- The smoke at the rise is back
+- The red lava cap on the tripod's head is gone
+- The storm looks sharp again
+- Uberpods play their own horns again, not the normal tripod ones
 
 What's new in 2.2.1
 

@@ -23,7 +23,28 @@ def _p11_level_ok(pid):   # P11 recall horn: about the 05close1..8 mean RMS (-13
     # measured on test-n (5 Dec): RMS -14.1 / -15.4 dBFS (was -42.7 / -43.9; the limiter costs 1-2 dB in the loudest seconds), peak -0.6 / -0.7:
     # ffmpeg alimiter holds -1 dBFS in float and the Vorbis encode overshoots 0.3-0.4 dB on decode; the game's own horns peak at 0.0 dBFS.
     return -16.5 < r < -11.5 and p <= -0.5
+def _noshell_pid(tag):
+    import hashlib
+    return int.from_bytes(hashlib.md5(('p05-no-shell:' + tag).encode()).digest()[:8], 'little', signed=True)
 CHECKS = [
+    ('U7 second UberpodHeadForcer on the root: headToReplace null, mesh and materials kept', _noshell_pid('forcer'), lambda t: t['headToReplace']['m_PathID'] == 0 and t['m_GameObject']['m_PathID'] == -7137157649955446730 and t['UberPodHeadMesh']['m_PathID'] != 0),
+    ('U7 original UberpodHeadForcer still points at the head (Uberpod head swap)', -4069670275023065964, lambda t: t['headToReplace']['m_PathID'] == 3116433708814399686),
+    ('U7 root GameObject lists the new forcer', -7137157649955446730, lambda t: _noshell_pid('forcer') in [c['component']['m_PathID'] for c in t['m_Component']]),
+    ('U7 VFX Storm runtime version 43', -2592923803928798439, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX OrangeFluid runtime version 43', -7737207190434756539, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX smoke runtime version 43', -7412899072097503040, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX Dust runtime version 43', -7407215549798381425, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX BloodSpray runtime version 43', -335994632752656935, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX UNI_LaserBeam runtime version 43', 4718260898062237163, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX CreativeLight_HeatWave runtime version 43', 5023620187324449439, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX DustBlow runtime version 43', 6199566302181987597, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX Butterfly_Flock runtime version 43', 8139008128354229544, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 VFX Leaves_Falling runtime version 43', 8874632173376506202, lambda t: t['m_Infos']['m_RuntimeVersion'] == 43),
+    ('U7 texture T_Storm_1_Render streaming off', -8916687446854641730, lambda t: not t['m_StreamingMipmaps']),
+    ('U7 texture T_Storm_1_Motion streaming off', -8671402995783633000, lambda t: not t['m_StreamingMipmaps']),
+    ('U7 texture WispySmoke03b streaming off', -7710729333132861649, lambda t: not t['m_StreamingMipmaps']),
+    ('U7 texture cloud3 streaming off', -868931341642249983, lambda t: not t['m_StreamingMipmaps']),
+    ('U7 texture T_SmokePortal streaming off', 2504696263614817220, lambda t: not t['m_StreamingMipmaps']),
     ('N4 uber enginecloseup restored (fix 1 superseded 3 Dec)', 3198064165557613963, lambda t: objs[t['enginecloseup']['m_PathID']].read().m_Name == 'tripod_walk_redux'),
     ('N4 sicksound 05drunkwalk', -7847938041944315642, lambda t: t['sicksound']['m_PathID'] == 7746555519944406013),
     ('N4 deadsound null', -7847938041944315642, lambda t: t['deadsound']['m_PathID'] == 0),
@@ -37,7 +58,7 @@ CHECKS = [
     ('4b LightningSounds', 859355710557206671, lambda t: t['MaxDistance'] == 6000.0 and t['Priority'] == 0),
     ('5 finger chains', -1761420645069597822, lambda t: len(t['chains']) == 6 and t['bonesAreAnimated'] == 0),
     ('5b trackers empty', -7331443826777326356, lambda t: len(t['trackers']) == 0),
-    ('6 uber horns', -7847938041944315642, lambda t: len(t['UberHornClose']) == 8 and len(t['UberHornDistant']) == 8),
+    ('6 uber horns left as the Uberpod clips (17 Dec: fix 6 no longer applied)', -7847938041944315642, lambda t: len(t['UberHornClose']) == 27 and len(t['UberHornDistant']) == 16),
     ('7 HumansInCages[15] figure', -2084668369288665548, lambda t: t['HumansInCages'][15]['m_PathID'] == 5019747067920670272),
     ('10 freeLookKey Alt', -2084668369288665548, lambda t: t['freeLookKey'] == 308),
     ('8 cage npcs 6 null + 7', -5561569826777952870, lambda t: len(t['npcs']) == 13 and [x['m_PathID'] for x in t['npcs'][:6]] == [0] * 6),
@@ -90,7 +111,7 @@ CHECKS = [
     ('P5-B hole passes draw tripod', 8008599845390615752, lambda t: [r['data']['layerMask']['m_Bits'] for r in t['references']['RefIds']] == [0x4, 0x600000, 0x600000]),
     ('P5-B chunks lowered', 849137144785255243, lambda t: abs(t['m_LocalPosition']['y'] + 0.1661972) < 1e-5),
     ('P5-B walls lowered', -5338539720444585155, lambda t: abs(t['m_LocalPosition']['y'] + 0.1661972) < 1e-5),
-    ('N1 HeadMesh renderer scale 0.2 (was 100; 0.001 in 2.2.0 and 0.05 left no valid head cells, the rise crashed)', 7189446630386173905, lambda t: all(abs(t['m_LocalScale'][a] - 0.2) < 1e-6 for a in 'xyz')),
+    ('N1 HeadMesh renderer scale 0.2 (was 100; 1.0 did not remove the brown cap on the 6000.7 build; 0.001 and 0.05 left no valid head cells, the rise crashed)', 7189446630386173905, lambda t: all(abs(t['m_LocalScale'][a] - 0.2) < 1e-6 for a in 'xyz')),
     ('Engine hum: Hips Engine source clip tripod_engine_close_loop (1), volume 0.6', 9036293573639774777, lambda t: t['m_Resource']['m_PathID'] == 1628362830989880045 and abs(t['m_Volume'] - 0.6) < 1e-6 and t['Loop'] and t['Mute']),
     ('Rise timing: NewIdle Horn event at 35.5 s, other events unchanged', -7575912052476302901, lambda t: [(e['functionName'], round(e['time'], 3)) for e in t['m_Events']] == [('HeadIKOn', 0.0), ('Horn', 35.5), ('AIEnable', 36.764), ('RiseFinished', 37.642)]),
     ('Rise timing: controller Tripod idle state speed 0.5', 242691819229954753, lambda t: [s['data']['m_Speed'] for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.5]),

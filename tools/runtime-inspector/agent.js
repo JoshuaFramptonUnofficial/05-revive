@@ -486,6 +486,12 @@ function* invClasses(list) {
                         e.ls = v3(M.tr_lossy, tr); e.pos = v3(M.tr_pos, tr);
                         if (dpSize !== null) e.size = v3(dpSize, o);
                         if (isBeh) e.en = M.beh_enabled.fn(o, M.beh_enabled.mi) ? 1 : 0;
+                        if (item.name === 'EldePodRiseShed') {   // 17 Dec 2026: raw state of the rise shed (offsets from build 27459165), read-only
+                            const rf = x => { try { return Math.round(o.add(x).readFloat() * 1000) / 1000; } catch (er) { return null; } };
+                            const rb = x => { try { return o.add(x).readU8(); } catch (er) { return null; } };
+                            e.raw = { f3c4: rf(0x3c4), f3cc: rf(0x3cc), f488: rf(0x488), f48c: rf(0x48c), f640: rf(0x640), b3b0: rb(0x3b0), b3e0: rb(0x3e0), b3e1: rb(0x3e1), b64c: rb(0x64c),
+                                      gx: o.add(0x1b8).readS32(), gz: o.add(0x1bc).readS32(), cap: o.add(0x3f8).readPointer().toString(), lava: o.add(0x400).readPointer().toString() };
+                        }
                     }
                     out.push(e);
                 } catch (err) { out.push({ err: String(err) }); if (out.length > 5 && out.filter(x => x.err).length > 5) break; }
