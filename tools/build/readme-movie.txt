@@ -11,7 +11,9 @@ Fixed
 - The smoke at the rise is back
 - The red lava cap on the tripod's head is gone
 - The storm looks sharp again
-- Uberpods play their own horns again, not the normal tripod ones
+
+Not fixed yet
+- Uberpods still sound like normal tripods
 
 What's new in 2.2.1
 

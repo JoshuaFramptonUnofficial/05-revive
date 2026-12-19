@@ -6,7 +6,8 @@
 #   VERSION  mod.json version for both editions, default 2.2.0 (user, 5 Dec: every build, test builds included, reads 2.2;
 #            the published 2.0.0 is never rebuilt). The inner bundle file is renamed legacy05-VERSION.bundle to match.
 #   ONLY     all (default), movie or og: build just that edition; the other zip in the output folder is left as it is.
-# Steps per edition: build_201.py --edition=E -> verify_values.py (final values of every fix) -> verify_diff.py -> package.py.
+# Steps per edition: build_201.py --edition=E -> verify_values.py (final values of every fix) -> verify_diff.py -> package.py -> check_sdk_package.py
+# (the Mod SDK 1.12.2 packer's rules for a complete 2005 package; the public SDK cannot rebuild this bundle, so its packer rules are the SDK's part here).
 # Needs ~6 GB RAM per build; the two builds run one after the other. Takes about 10 minutes. Intermediate bundles go to scratch/ and are deleted.
 # Only ONE edition may be installed in the game's mods folder (LocalLow/FlipSwitch Games/War of the Worlds/Mods since build 27020470) at a time.
 # OG edition identity (6 Dec 2026): its mod id ends in -og, so its creatureId must too (ModCatalog.Validate: creatureId starts with
@@ -33,6 +34,7 @@ build_one () {  # edition, zip name, extra package args...
   $PY tools/build/verify_values.py "$B" "$ED" | tail -2
   $PY tools/build/verify_diff.py "$SRC" "$B" | cut -c1-80
   $PY tools/build/package.py "$B" tools/build/mod.template.json "$RD" "$OUT/$NAME" "${VSET[@]}" "${DESC[@]}" "$@"
+  $PY tools/build/check_sdk_package.py "$OUT/$NAME" | tail -4
   rm -f "$B"; sha256sum "$OUT/$NAME"
 }
 if [ "$ONLY" != og ]; then build_one movie "Project-05-Revive-$TAG.wotwmod"; fi

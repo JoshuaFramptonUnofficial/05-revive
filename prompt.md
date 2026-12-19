@@ -13,8 +13,8 @@ I want to improve **Project 05 Revive**, a *War of the Worlds: Red Horizon* mod 
 - Don't add game files to the repo: no bundles, textures, audio, decompiled game code or built `.wotwmod` files. A PR that does will be closed.
 
 **Step 2: Build a baseline understanding**
-- Install the REA (Reverse Engineer Anything) skills and use them as fully as you can. Also use the tools in `tools/`: `dis108.py`, `disfull.py`, `il2cpp108.py`, `tools/inspect/` and the Frida tool in `tools/runtime-inspector/` (experiments only).
-- Decompile the source bundle and the game's code, and use them to learn how each change in `tools/build/build_201.py` works and why it exists. Keep that output outside the repo.
+- Install the REA (Reverse Engineer Anything) skills and use them as fully as you can. Also use the tools in `tools/`: `tools/inspect/` for the bundle, and the Frida tool in `tools/runtime-inspector/` (experiments only, on a running game). `tools/dis108.py`, `tools/disfull.py` and `tools/il2cpp108.py` read the game's code only on game builds older than 27459165 (17 Dec 2026); on a newer build they fail, so say so instead of guessing.
+- Decompile the source bundle, and the game's code where the tools can read it (see above), and use them to learn how each change in `tools/build/build_201.py` works and why it exists. Keep that output outside the repo.
 - Do a test build (`bash tools/build/build_all.sh test-a <version>`) and confirm that `verify_values.py` and `verify_diff.py` pass before you change anything.
 - Ask me before you install software or change my configuration.
 
