@@ -401,23 +401,78 @@ def fix_engine_idle_hum():
     at['m_Resource'] = {'m_FileID': 0, 'm_PathID': ENGINE_CLIP}; at['m_Volume'] = ENGINE_VOLUME; ao.save_typetree(at)
     print(f'Engine hum. Hips Engine AudioSource {ENGINE_SRC}: clip none -> tripod_engine_close_loop (1), volume {ENGINE_VOLUME} (loop, un-muted by the game after the rise)')
 
-# ---- Rise timing (7 Dec 2026, user: movement should unlock soon after the horn). TripodAIController.ServerTriggerRiseHotStart (the only thing that clears RiseTripod
-# and releases walking) is called by <SprayDust> after fixed waits 26 + 5 + 105 s from RiseUp, about 148 s after the rise starts in the live trace; no animation event can call it.
-# The mod's idle clip 'Armature|NewIdle' (the idle state of controller 'Tripod', speed 0.9) finished the rise (RiseFinished) about 111 s in, with the horn at 92 s. Halving the idle speed
-# and moving the horn to the end of the clip puts RiseFinished at about 144 s and the horn about 8 s before the unlock.
-RISE_IDLE_CLIP = -7575912052476302901       # AnimationClip 'Armature|NewIdle' 41.71 s, events HeadIKOn 0.0, Horn 21.332, AIEnable 36.764, RiseFinished 37.642
-RISE_CTRL = 242691819229954753              # AnimatorController 'Tripod' (one layer, idle state = name hash 951016368, speed 0.9)
-RISE_IDLE_SPEED = 0.5
-RISE_HORN_TIME = 35.5
-def fix_rise_idle_timing():
+# ---- Rise timing (Phase 1, 22 Dec 2026: RI1 lasers before moving, RI2 horn/deploy/engine overlap, shorter rise wait).
+# 2.2.1 slowed IdleRaf (0.9 -> 0.5) and moved Horn to 35.5 s, which put Horn only 2.5 s before AIEnable and 4.3 s before RiseFinished (Deploy+StartRays),
+# leaving only 4 s before ServerTriggerRiseHotStart unlocked walking (~148 s): the 14.09 s horn, 20.8 s heatray deploy and 23.3 s hot-start all piled up
+# and heatrays could not finish deploying before walking.
+# Fix (two parts):
+#   1. fix_rise_timing(): keep IdleRaf at the 2005 donor speed 0.9, move Horn earlier (21.332 -> 6.0 s, ~6.7 s after standing up instead of 23.7 s / 71 s),
+#      AIEnable -> 20.0 s (~1.4 s after the 14.09 s horn finishes), RiseFinished -> 21.0 s (starts Deploy + StartRays), and add a StartTimer event at 21.0 s.
+#   2. fix_rise_hotstart_timer(): attach a cloned Timer (startAtRuntime=0, countMethod=1, seconds=21) on TripodRisingAnimation whose onTimerEnd invokes
+#      public TripodAIController.ServerTriggerRiseHotStart("RiseDeployDone") right as HeatrayDeployFinal (20.833 s) finishes (~113.5 s from RiseUp instead of ~136 s).
+#      Verified in GameAssembly.dll build 27585569 (0x15ab5b0): ServerTriggerRiseHotStart is idempotent (_riseHotStartTriggered guard), cancels the 136 s watchdog,
+#      plays HotStart once + broadcasts ClientRpc, clears NetworkRiseTripod to unlock walking, and makes <SprayDust>'s later 136 s call a complete no-op.
+RISE_IDLE_CLIP = -7575912052476302901       # AnimationClip 'Armature|NewIdle' 41.71 s (m_LoopTime=False)
+RISE_CTRL = 242691819229954753              # AnimatorController 'Tripod' (IdleRaf = name hash 951016368, donor speed 0.9)
+RISE_ANIM_GO = 1338187800991017944          # GameObject 2005TripodRestored/TripodRisingAnimation (active, holds Animator + AnimationEventsManager)
+RISE_TIMER_TEMPLATE = 6795732217450967851   # Timer on PlayerUI/CapsUI/Heatray Deploy (countMethod=1, startAtRuntime=0, null UI refs)
+RISE_HORN_TIME = 6.0
+RISE_AIENABLE_TIME = 20.0
+RISE_FINISHED_TIME = 21.0
+RISE_HOTSTART_DELAY = 21
+def _rise_timer_pid(tag):
+    return int.from_bytes(_hashlib.md5(('p05-rise-hotstart-timer:' + tag).encode()).digest()[:8], 'little', signed=True)
+def fix_rise_timing():
     ao = objs[RISE_IDLE_CLIP]; at = tree(ao); assert at['m_Name'] == 'Armature|NewIdle', at['m_Name']
+    assert not at['m_MuscleClip']['m_LoopTime'], 'NewIdle must not loop'
     ev = at['m_Events']; assert [(e['functionName'], round(e['time'], 3)) for e in ev] == [('HeadIKOn', 0.0), ('Horn', 21.332), ('AIEnable', 36.764), ('RiseFinished', 37.642)], [(e['functionName'], e['time']) for e in ev]
-    ev[1]['time'] = RISE_HORN_TIME; ao.save_typetree(at)
+    ev[1]['time'] = RISE_HORN_TIME
+    ev[2]['time'] = RISE_AIENABLE_TIME
+    ev[3]['time'] = RISE_FINISHED_TIME
+    ev.append({'time': RISE_FINISHED_TIME, 'functionName': 'StartTimer', 'data': '', 'objectReferenceParameter': {'m_FileID': 0, 'm_PathID': 0}, 'floatParameter': 0.0, 'intParameter': 0, 'messageOptions': 0})
+    ao.save_typetree(at)
     co = objs[RISE_CTRL]; ct = tree(co); assert co.type.name == 'AnimatorController' and ct['m_Name'] == 'Tripod', ct['m_Name']
     hit = [s['data'] for sm in ct['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368]
     assert len(hit) == 1 and abs(hit[0]['m_Speed'] - 0.9) < 1e-6, [h['m_Speed'] for h in hit]
-    hit[0]['m_Speed'] = RISE_IDLE_SPEED; co.save_typetree(ct)
-    print(f'Rise timing. NewIdle: Horn event 21.332 -> {RISE_HORN_TIME} s; controller Tripod the idle state speed 0.9 -> {RISE_IDLE_SPEED} (RiseFinished about 111 s -> 144 s after the rise starts, hot start unlock stays at about 148 s)')
+    print(f'Phase 1 rise timing: IdleRaf kept at donor speed 0.9; NewIdle Horn->{RISE_HORN_TIME}s, AIEnable->{RISE_AIENABLE_TIME}s, RiseFinished+StartTimer->{RISE_FINISHED_TIME}s')
+def fix_rise_hotstart_timer():
+    orig = objs[RISE_TIMER_TEMPLATE]; sf = orig.assets_file
+    assert orig.type.name == 'MonoBehaviour' and cls(orig) == 'Timer'
+    go = objs[RISE_ANIM_GO]; tgo = tree(go); assert tgo['m_Name'] == 'TripodRisingAnimation' and tgo['m_IsActive']
+    pid = _rise_timer_pid('hotstart'); assert pid not in objs, 'path id clash'
+    pp = lambda p: {'m_FileID': 0, 'm_PathID': p}
+    data = _copy.deepcopy(tree(orig))
+    data['m_GameObject'] = pp(RISE_ANIM_GO)
+    data['m_Enabled'] = 1
+    data['hours'] = 0; data['minutes'] = 0; data['seconds'] = RISE_HOTSTART_DELAY
+    data['startAtRuntime'] = 0; data['countMethod'] = 1; data['outputType'] = 0
+    data['timerRunning'] = 0; data['timeRemaining'] = float(RISE_HOTSTART_DELAY)
+    data['onTimerEnd'] = {'m_PersistentCalls': {'m_Calls': [{
+        'm_Target': pp(AI_ID),
+        'm_TargetAssemblyTypeName': 'TripodAIController, Assembly-CSharp',
+        'm_MethodName': 'ServerTriggerRiseHotStart',
+        'm_Mode': 5,
+        'm_Arguments': {
+            'm_ObjectArgument': pp(0),
+            'm_ObjectArgumentAssemblyTypeName': 'UnityEngine.Object, UnityEngine',
+            'm_IntArgument': 0, 'm_FloatArgument': 0.0,
+            'm_StringArgument': 'RiseDeployDone', 'm_BoolArgument': 0,
+        },
+        'm_CallState': 2,
+    }]}}
+    o = _OR(sf, orig.reader, pid, orig.type_id, orig.serialized_type, orig.class_id, orig.type, 0, 0, None, None)
+    o.save_typetree(data); sf.objects[pid] = o
+    tgo['m_Component'].append({'component': pp(pid)}); go.save_typetree(tgo)
+    ab = [x for x in env.objects if x.type == _CID.AssetBundle]; assert len(ab) == 1
+    ab = ab[0]; tab = tree(ab)
+    ent = [v for k, v in tab['m_Container'] if v['asset']['m_PathID'] == NOSHELL_ROOT]; assert len(ent) == 1
+    ent = ent[0]; end = ent['preloadIndex'] + ent['preloadSize']
+    tab['m_PreloadTable'][end:end] = [pp(pid)]
+    for k, v in tab['m_Container']:
+        if v is ent: v['preloadSize'] += 1
+        elif v['preloadIndex'] >= end: v['preloadIndex'] += 1
+    ab.save_typetree(tab)
+    print(f'Phase 1 rise hot-start timer: Timer {pid} added to TripodRisingAnimation ({RISE_HOTSTART_DELAY} s -> TripodAIController.ServerTriggerRiseHotStart)')
 
 RAGDOLL_TRANSITION = 5230896124508966523   # 2005TripodRestored/RagdollSetup: RagdollTransition
 def fix_uber_death_build():
@@ -1756,8 +1811,36 @@ def fix_storm_texture_streaming():
     print(f'U7. mipmap streaming off on {len(STORM_STREAM_OFF)} storm and cloud textures')
 # ===== end game update 27459165 ==========================================================================================
 
+# ---- PR5 (22 Dec 2026): probe vanishes when camera gets close ------------------------------------------------------------
+# The game turns off SkinnedMeshRenderer.updateWhenOffscreen when the anchor is >~14 m from the camera, so Unity falls back
+# to the saved local bounds (m_AABB). On the 9 probe skinned meshes under 2005-Probe-Visual, those saved bounds are a thin
+# straight stick (~0.0065-0.012 wide); when the tube bends out of the stick and the stick leaves the frustum, the whole tube
+# is culled. Fix: enlarge saved bounds to Center (0,0,0) and uniform X/Y/Z Extent covering the full length (+10% margin),
+# keeping m_UpdateWhenOffscreen = True.
+PROBE_BOUNDS = {
+    -7737457825553594360: ('Body', 1.049),
+    -3941841055235269290: ('Body.003', 1.023),
+    -8225606094165843898: ('Body.003', 1.023),
+    2048793418778143299:  ('Body.003 Extension 1', 1.023),
+    2399098081781199606:  ('Body.003 Extension 2', 1.023),
+    8513227247240535290:  ('Body.003 Extension 3', 1.023),
+    -6626084296349352676: ('Body.003 Extension 4', 1.023),
+    463005930202559652:   ('ProbeHead (1)', 0.047),
+    6110777673887875067:  ('ProbeHeadFix', 0.054),
+}
+def fix_probe_bounds():
+    for pid, (go_name, ext) in PROBE_BOUNDS.items():
+        o = objs[pid]; assert o.type.name == 'SkinnedMeshRenderer', (pid, o.type.name)
+        tt = tree(o)
+        assert objs[tt['m_GameObject']['m_PathID']].read_typetree()['m_Name'] == go_name, (pid, go_name)
+        assert tt['m_UpdateWhenOffscreen'] is True or tt['m_UpdateWhenOffscreen'] == 1, (go_name, tt['m_UpdateWhenOffscreen'])
+        tt['m_AABB']['m_Center'] = {'x': 0.0, 'y': 0.0, 'z': 0.0}
+        tt['m_AABB']['m_Extent'] = {'x': ext, 'y': ext, 'z': ext}
+        o.save_typetree(tt)
+    print(f'PR5. Enlarged saved m_AABB bounds on all {len(PROBE_BOUNDS)} SkinnedMeshRenderers under 2005-Probe-Visual (UpdateWhenOffscreen kept on)')
+
 fix_engine_sounds()   # N4 (3 Dec round 3): supersedes fix_uber_engine() (no longer called, hum restored by leaving it alone)
-fix_rise_idle_timing()   # 7 Dec (user): horn right before the movement unlock
+fix_rise_timing()   # Phase 1 (22 Dec): donor IdleRaf 0.9, earlier Horn/AIEnable/RiseFinished + StartTimer (paired with fix_rise_hotstart_timer below)
 fix_engine_idle_hum()   # 6 Dec night (user): engine loop on the Hips 'Engine' source, which had no clip
 fix_uber_death_build()   # N2 (3 Dec round 3): CONFIRMED by the user in game
 fix_n1_renderer_scale()   # N1 (6 Dec): the rise shell was 100x the head; live-verified
@@ -1793,6 +1876,7 @@ fix_probe_lag_joint_star()   # P6-D3 (N5): after fix_probe_head_roll() (reads th
 fix_probe_hum_on_head()
 fix_probe_hum_clip()
 fix_probe_steel()
+fix_probe_bounds()   # PR5 (22 Dec): enlarge saved m_AABB on all 9 2005-Probe-Visual SkinnedMeshRenderers so probe does not cull up close
 fix_uber_beam_split()
 fix_lamp_night_parity()
 fix_rising_music()
@@ -1800,6 +1884,7 @@ fix_rising_music_3d()   # 6 Dec: stereo with volume by distance (was defined, no
 fix_uber_red_optout()
 fix_rising_music_pilot_mute()   # P5-C2 after the red-lamp opt-out (that fix asserts the pristine preload table size)
 fix_rise_shell_none()   # 17 Dec: after the red-lamp opt-out (root GameObject component count) and the pilot mute (preload table)
+fix_rise_hotstart_timer()   # Phase 1 (22 Dec): after fix_rise_shell_none (preload table); unlocks walking 21 s after RiseFinished (when heatrays finish deploying)
 fix_rise_hole_portal()
 fix_rise_hole_gate()
 fix_rise_hole_nodecals()

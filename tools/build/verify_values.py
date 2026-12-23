@@ -26,6 +26,8 @@ def _p11_level_ok(pid):   # P11 recall horn: about the 05close1..8 mean RMS (-13
 def _noshell_pid(tag):
     import hashlib
     return int.from_bytes(hashlib.md5(('p05-no-shell:' + tag).encode()).digest()[:8], 'little', signed=True)
+def _rise_timer_pid(tag):
+    return int.from_bytes(hashlib.md5(('p05-rise-hotstart-timer:' + tag).encode()).digest()[:8], 'little', signed=True)
 CHECKS = [
     ('U7 second UberpodHeadForcer on the root: headToReplace null, mesh and materials kept', _noshell_pid('forcer'), lambda t: t['headToReplace']['m_PathID'] == 0 and t['m_GameObject']['m_PathID'] == -7137157649955446730 and t['UberPodHeadMesh']['m_PathID'] != 0),
     ('U7 original UberpodHeadForcer still points at the head (Uberpod head swap)', -4069670275023065964, lambda t: t['headToReplace']['m_PathID'] == 3116433708814399686),
@@ -113,8 +115,20 @@ CHECKS = [
     ('P5-B walls lowered', -5338539720444585155, lambda t: abs(t['m_LocalPosition']['y'] + 0.1661972) < 1e-5),
     ('N1 HeadMesh renderer scale 0.2 (was 100; 1.0 did not remove the brown cap on the 6000.7 build; 0.001 and 0.05 left no valid head cells, the rise crashed)', 7189446630386173905, lambda t: all(abs(t['m_LocalScale'][a] - 0.2) < 1e-6 for a in 'xyz')),
     ('Engine hum: Hips Engine source clip tripod_engine_close_loop (1), volume 0.6', 9036293573639774777, lambda t: t['m_Resource']['m_PathID'] == 1628362830989880045 and abs(t['m_Volume'] - 0.6) < 1e-6 and t['Loop'] and t['Mute']),
-    ('Rise timing: NewIdle Horn event at 35.5 s, other events unchanged', -7575912052476302901, lambda t: [(e['functionName'], round(e['time'], 3)) for e in t['m_Events']] == [('HeadIKOn', 0.0), ('Horn', 35.5), ('AIEnable', 36.764), ('RiseFinished', 37.642)]),
-    ('Rise timing: controller Tripod idle state speed 0.5', 242691819229954753, lambda t: [s['data']['m_Speed'] for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.5]),
+    ('Phase 1 rise timing: NewIdle events (Horn 6s, AIEnable 20s, RiseFinished+StartTimer 21s)', -7575912052476302901, lambda t: [(e['functionName'], round(e['time'], 3)) for e in t['m_Events']] == [('HeadIKOn', 0.0), ('Horn', 6.0), ('AIEnable', 20.0), ('RiseFinished', 21.0), ('StartTimer', 21.0)]),
+    ('Phase 1 rise timing: controller Tripod idle state restored to donor speed 0.9', 242691819229954753, lambda t: [round(s['data']['m_Speed'], 3) for sm in t['m_Controller']['m_StateMachineArray'] for s in sm['data']['m_StateConstantArray'] if s['data']['m_NameID'] == 951016368] == [0.9]),
+    ('Phase 1 rise hot-start Timer on TripodRisingAnimation (21 s -> ServerTriggerRiseHotStart)', _rise_timer_pid('hotstart'), lambda t: t['m_GameObject']['m_PathID'] == 1338187800991017944 and t['seconds'] == 21 and t['startAtRuntime'] == 0 and t['countMethod'] == 1 and t['onTimerEnd']['m_PersistentCalls']['m_Calls'][0]['m_Target']['m_PathID'] == -7847938041944315642 and t['onTimerEnd']['m_PersistentCalls']['m_Calls'][0]['m_MethodName'] == 'ServerTriggerRiseHotStart' and t['onTimerEnd']['m_PersistentCalls']['m_Calls'][0]['m_Mode'] == 5),
+    ('Phase 1 rise hot-start Timer attached to TripodRisingAnimation GO', 1338187800991017944, lambda t: _rise_timer_pid('hotstart') in [c['component']['m_PathID'] for c in t['m_Component']]),
+    ('Phase 1 rise hot-start Timer in preload table', 1, lambda t: _rise_timer_pid('hotstart') in [p['m_PathID'] for p in t['m_PreloadTable']]),
+    ('PR5 probe bounds Body 1.049', -7737457825553594360, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.049) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Body.003 (1) 1.023', -3941841055235269290, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Body.003 (2) 1.023', -8225606094165843898, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Extension 1 1.023', 2048793418778143299, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Extension 2 1.023', 2399098081781199606, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Extension 3 1.023', 8513227247240535290, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds Extension 4 1.023', -6626084296349352676, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 1.023) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds ProbeHead (1) 0.047', 463005930202559652, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 0.047) < 1e-5 for a in 'xyz')),
+    ('PR5 probe bounds ProbeHeadFix 0.054', 6110777673887875067, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 0.054) < 1e-5 for a in 'xyz')),
     ('N1 BodyMesh renderer scale 1 (was 100)', 484159112650975066, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [1.0, 1.0, 1.0]),
     ('P12 Sinkhole root untouched (scale 2.2724 uniform)', -4928634838486288229, lambda t: all(abs(v - 2.27239990234375) < 1e-6 for v in t['m_LocalScale'].values())),
     ('P12 rise hole top x0.85 (Ground_Mask scale x/z 0.85, y 1)', -5648752287448648138, lambda t: all(abs(t['m_LocalScale'][a] - 0.85) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
