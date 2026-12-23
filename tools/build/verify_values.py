@@ -16,13 +16,16 @@ def _p11_pcm_bytes(pid):
     w = wave.open(io.BytesIO(b''.join(objs[pid].read().samples.values())))
     a = array.array('h'); raw = w.readframes(w.getnframes()); a.frombytes(raw[:len(raw) - len(raw) % 2]); return a
 def _p11_keys(c): return c['curve']['m_Curve'] if isinstance(c['curve'], dict) else c['curve']   # position-curve keyframes
-def _p11_level_ok(pid):   # P11 recall horn: about the 05close1..8 mean RMS (-13.2 dBFS), peak near the -1 dBFS limiter ceiling
+def _p11_level_ok(pid):   # P11/HO1 recall horn: Loud3s matched to 05close1 (-7.5 dBFS target), peak near -1 dBFS ceiling (silent tail keeps whole-clip RMS ~-13.8..-16.1 dB)
     import math
     a = _p11_pcm_bytes(pid); s = a[::3]; db = lambda x: 20 * math.log10(x / 32768.0)
     r, p = db(math.sqrt(sum(x * x for x in s) / len(s))), db(max(abs(x) for x in a))
-    # measured on test-n (5 Dec): RMS -14.1 / -15.4 dBFS (was -42.7 / -43.9; the limiter costs 1-2 dB in the loudest seconds), peak -0.6 / -0.7:
-    # ffmpeg alimiter holds -1 dBFS in float and the Vorbis encode overshoots 0.3-0.4 dB on decode; the game's own horns peak at 0.0 dBFS.
-    return -16.5 < r < -11.5 and p <= -0.5
+    return -17.0 < r < -9.5 and p <= -0.4
+def _ho3_close_ok(pid):   # HO3 close horns 05close2..8: Loud3s level-matched to 05close1 (-7.5 dBFS target), peak near -1 dBFS ceiling
+    import math
+    a = _p11_pcm_bytes(pid); s = a[::3]; db = lambda x: 20 * math.log10(x / 32768.0)
+    r, p = db(math.sqrt(sum(x * x for x in s) / len(s))), db(max(abs(x) for x in a))
+    return -12.5 < r < -8.5 and p <= -0.4
 def _noshell_pid(tag):
     import hashlib
     return int.from_bytes(hashlib.md5(('p05-no-shell:' + tag).encode()).digest()[:8], 'little', signed=True)
@@ -175,8 +178,15 @@ P5A_CHECKS = [(f'P5-A1 disc fade + centre switch {pid}', pid, lambda t: bool(t['
     ('P11 Sinkhole destroyed at 200 s (was 550)', 4147863179953254414, lambda t: t['time'] == 200.0),
     ('P11 Sinkhole_FX destroyed at 150 s (was 550)', -6540112717637794299, lambda t: t['time'] == 150.0),
 ] + ([
-    ('P11 recall1 at the close horns\' level (movie edition)', -5095958807380511965, lambda t: _p11_level_ok(-5095958807380511965)),
-    ('P11 recall2 at the close horns\' level (movie edition)', -4316190508232933374, lambda t: _p11_level_ok(-4316190508232933374)),
+    ('P11/HO1 recall1 at 05close1 level (movie edition)', -5095958807380511965, lambda t: _p11_level_ok(-5095958807380511965)),
+    ('P11/HO1 recall2 at 05close1 level (movie edition)', -4316190508232933374, lambda t: _p11_level_ok(-4316190508232933374)),
+    ('HO3 05close2 level-matched (movie edition)', -8204749759935919874, lambda t: _ho3_close_ok(-8204749759935919874)),
+    ('HO3 05close3 level-matched (movie edition)', -6510141658876996450, lambda t: _ho3_close_ok(-6510141658876996450)),
+    ('HO3 05close4 level-matched (movie edition)', 954669750394470403, lambda t: _ho3_close_ok(954669750394470403)),
+    ('HO3 05close5 level-matched (movie edition)', 8406896395525057191, lambda t: _ho3_close_ok(8406896395525057191)),
+    ('HO3 05close6 level-matched (movie edition)', 4139994785874842969, lambda t: _ho3_close_ok(4139994785874842969)),
+    ('HO3 05close7 level-matched (movie edition)', -6284859415981491693, lambda t: _ho3_close_ok(-6284859415981491693)),
+    ('HO3 05close8 level-matched (movie edition)', -6414172787241695994, lambda t: _ho3_close_ok(-6414172787241695994)),
     ('rise horn = the 2005 donor clip (PCM sha1 ec4a1fe0a001; checked 5 Dec)', 1840338292820522878, lambda t: hashlib.sha1(_p11_pcm_bytes(1840338292820522878)).hexdigest()[:12] == 'ec4a1fe0a001'),
 ] if EDITION == 'movie' else []) + [
     ('GR2 Legacy2005Restoration.outdoorMaxRopeLength = 75.0', -441284599515626931, lambda t: abs(t['outdoorMaxRopeLength'] - 75.0) < 1e-4),

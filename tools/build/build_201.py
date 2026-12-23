@@ -329,6 +329,7 @@ def apply_edition_og():
 # (make_fsb5 limit_db, the P5-E method), appended to the resource stream (replace_clip_data). Movie edition only: the OG edition
 # repoints both clips to the sound pack with its own loudness match (editions.json).
 RECALL_DB_CEIL = -1.0
+HORN_TARGET_LOUD3 = -7.5   # Phase 3 (23 Dec, HO1/HO3): match 05close2..8 and 05recall1..2 active blast to 05close1 (-6.8 dBFS Loud3s)
 RECALL_CLIPS = (-5095958807380511965, -4316190508232933374)                 # 05recall1, 05recall2
 RECALL_REF_CLIPS = (686922064917568163, -8204749759935919874, -6510141658876996450, 954669750394470403,
                     8406896395525057191, 4139994785874842969, -6284859415981491693, -6414172787241695994)   # 05close1..8
@@ -340,11 +341,17 @@ def _p11_pcm(co):
 def _p11_rms_db(a):
     import math as _math; s = a[::3]
     return 20 * _math.log10(_math.sqrt(sum(x * x for x in s) / len(s)) / 32768.0)
+def _p19_loud3_db(a, ch, fr):
+    import math as _math
+    mono = a[::ch]; step = max(1, fr // 20); frames = []
+    for i in range(0, len(mono) - step, step):
+        seg = mono[i:i + step:4]
+        frames.append(_math.sqrt(sum(x * x for x in seg) / max(1, len(seg))) / 32768.0)
+    top = sorted(frames, reverse=True)[:min(60, len(frames))]
+    return 20 * _math.log10(max(1e-9, _math.sqrt(sum(x * x for x in top) / max(1, len(top)))))
 def fix_recall_horn_level():
     if EDITION == 'og': print('P11. Recall horn level: skipped (the OG edition repoints 05recall1/2 to the pack)'); return
     import tempfile as _tf, shutil as _sh, wave as _wave
-    ref = [_p11_rms_db(_p11_pcm(objs[c])[0]) for c in RECALL_REF_CLIPS]; target = sum(ref) / len(ref)
-    assert -16.0 < target < -11.0, ref
     tmp = _tf.mkdtemp(prefix='p05recall_')
     try:
         for pid, rms0 in zip(RECALL_CLIPS, (-42.7, -43.9)):
@@ -352,13 +359,35 @@ def fix_recall_horn_level():
             assert ct['m_Name'].startswith('05recall') and ct['m_LoadType'] == 2 and ct['m_CompressionFormat'] == 1, (pid, ct['m_Name'])
             a, w = _p11_pcm(co); r = _p11_rms_db(a)
             assert abs(r - rms0) < 1.0, (ct['m_Name'], r)                     # the quiet originals, as measured 5 Dec 2026
+            l3 = _p19_loud3_db(a, w.getnchannels(), w.getframerate())
+            gain = HORN_TARGET_LOUD3 - l3
             src = os.path.join(tmp, ct['m_Name'] + '.wav')
             with _wave.open(src, 'wb') as f:
                 f.setnchannels(w.getnchannels()); f.setsampwidth(2); f.setframerate(w.getframerate()); f.writeframes(a.tobytes())
-            data, info = make_fsb5(src, quality=EDITIONS['quality'], gain_db=target - r, limit_db=RECALL_DB_CEIL)
+            data, info = make_fsb5(src, quality=EDITIONS['quality'], gain_db=gain, limit_db=RECALL_DB_CEIL)
             assert abs(info['length'] - ct['m_Length']) < 0.05 and info['channels'] == ct['m_Channels'] and info['frequency'] == ct['m_Frequency'], (info, ct['m_Length'])
             replace_clip_data(co, data)
-            print(f'P11. Recall horn {ct["m_Name"]}: RMS {r:.1f} -> about {target:.1f} dBFS (gain {target - r:+.1f} dB, ceiling {RECALL_DB_CEIL:g} dBFS), {len(data):,} B')
+            print(f'P11/HO1. Recall horn {ct["m_Name"]}: Loud3s {l3:.1f} -> about {HORN_TARGET_LOUD3:.1f} dBFS (gain {gain:+.1f} dB, ceiling {RECALL_DB_CEIL:g} dBFS), {len(data):,} B')
+    finally:
+        _sh.rmtree(tmp, ignore_errors=True)
+def fix_close_horn_levels():
+    if EDITION == 'og': print('HO3. Close horn levels: skipped (the OG edition repoints 05close1..8 to the pack)'); return
+    import tempfile as _tf, shutil as _sh, wave as _wave
+    tmp = _tf.mkdtemp(prefix='p05close_')
+    try:
+        for pid in RECALL_REF_CLIPS[1:]:                                     # 05close2..8 (05close1 is already -6.8 dBFS Loud3s)
+            co = objs[pid]; ct = tree(co)
+            assert ct['m_Name'].startswith('05close') and ct['m_LoadType'] == 2 and ct['m_CompressionFormat'] == 1, (pid, ct['m_Name'])
+            a, w = _p11_pcm(co); l3 = _p19_loud3_db(a, w.getnchannels(), w.getframerate())
+            assert -13.5 < l3 < -8.5, (ct['m_Name'], l3)                     # 3..5 dB quieter than 05close1 (-6.8 dBFS)
+            gain = HORN_TARGET_LOUD3 - l3
+            src = os.path.join(tmp, ct['m_Name'] + '.wav')
+            with _wave.open(src, 'wb') as f:
+                f.setnchannels(w.getnchannels()); f.setsampwidth(2); f.setframerate(w.getframerate()); f.writeframes(a.tobytes())
+            data, info = make_fsb5(src, quality=EDITIONS['quality'], gain_db=gain, limit_db=RECALL_DB_CEIL)
+            assert abs(info['length'] - ct['m_Length']) < 0.05 and info['channels'] == ct['m_Channels'] and info['frequency'] == ct['m_Frequency'], (info, ct['m_Length'])
+            replace_clip_data(co, data)
+            print(f'HO3. Close horn {ct["m_Name"]}: Loud3s {l3:.1f} -> about {HORN_TARGET_LOUD3:.1f} dBFS (gain {gain:+.1f} dB, ceiling {RECALL_DB_CEIL:g} dBFS), {len(data):,} B')
     finally:
         _sh.rmtree(tmp, ignore_errors=True)
 
@@ -1891,7 +1920,8 @@ fix_arm_chains()
 fix_arm_trackers()
 # fix_uber_horns()   # fix 6 (28 Nov) swapped the Uberpod's own horn arrays for the 2005 tripod horns. USER 17 Dec: Uberpods must play the Uberpod sounds, not the tripod ones,
 #                    # so the game's own UberHornClose (27) / UberHornDistant (16) stay as shipped in the bundle. The function is kept for reference.
-fix_recall_horn_level()   # P11 (5 Dec): 05recall1/2 mastered ~30 dB under the other horns (movie edition)
+fix_recall_horn_level()   # P11/HO1 (5 Dec, tuned 23 Dec): 05recall1/2 active blast matched to 05close1 (movie edition)
+fix_close_horn_levels()   # HO3 (23 Dec): 05close2..8 active blast level-matched to 05close1 (movie edition)
 fix_cage_figure()
 fix_cage_order()
 fix_harvest_target()
