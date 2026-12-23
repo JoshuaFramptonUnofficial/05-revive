@@ -1850,13 +1850,16 @@ def fix_probe_bounds():
     print(f'PR5. Enlarged saved m_AABB bounds on all {len(PROBE_BOUNDS)} SkinnedMeshRenderers under 2005-Probe-Visual (UpdateWhenOffscreen kept on)')
 
 # ---- GR2 (23 Dec 2026, Phase 2): tentacles grab from too far / root visible in 1st person -------------------------------
-# Live trace on build 27615308 (P18): BuildLegacyWrapSlot caps _legacyOutdoorRopeLimit at 100.52 m (physical bound chain
-# ~102.52 m), and Legacy2005Restoration.outdoorMaxRopeLength was 100.0 m, so TripodGroundGrab3D.ReachCap() allowed starting
-# grabs up to 100 m straight-line (98 m seen live). The curved dive + wrap + fleeing victim push trail length past 102.5 m;
-# ProbeSnakeBody.Drive samples from tip (arc=0) backward, pulling the root out of the hip port into 1st-person view.
-# Lowering outdoorMaxRopeLength 100.0 -> 75.0 keeps a 47.3 m horizontal ground radius while leaving 27.5 m of chain slack.
+# Live trace on build 27615308 (P18): BuildLegacyWrapSlot caps _legacyOutdoorRopeLimit at 100.52 m (counting non-skinned
+# bones), but the 4 visible skinned meshes (Tentacle x2 + Section3 + Section4) actually end at 83.504 m from the tip.
+# Lowering outdoorMaxRopeLength 100.0 -> 75.0 m alone still let curved dive + 1.5 s fleeing grace push past 83.5 m.
+# Option B (user 23 Dec): keep outdoorMaxRopeLength = 75.0 m and uniformly scale PhysicsBasedAITentacle root Transform
+# (1167451728622326007) by 1.20x (0.42799 -> 0.51359), lengthening visible mesh 83.5 -> 100.2 m (25.2 m slack).
+# Must run BEFORE fix_probe_lag_joint_star() so _p6_rig reads the scaled root transform.
 GR2_OUTDOOR_MAX_ROPE_OLD = 100.0
 GR2_OUTDOOR_MAX_ROPE_NEW = 75.0
+GR2_TENTACLE_ROOT_TR     = 1167451728622326007
+GR2_TENTACLE_SCALE_MUL   = 1.20
 def fix_tentacle_grab_reach():
     o = objs[RED_OPTOUT_TEMPLATE_MB]  # -441284599515626931 Legacy2005Restoration on 2005TripodRestored
     assert cls(o) == 'Legacy2005Restoration', cls(o)
@@ -1864,7 +1867,15 @@ def fix_tentacle_grab_reach():
     assert abs(tt['outdoorMaxRopeLength'] - GR2_OUTDOOR_MAX_ROPE_OLD) < 1e-4, tt['outdoorMaxRopeLength']
     tt['outdoorMaxRopeLength'] = GR2_OUTDOOR_MAX_ROPE_NEW
     o.save_typetree(tt)
-    print(f'GR2. Legacy2005Restoration.outdoorMaxRopeLength {GR2_OUTDOOR_MAX_ROPE_OLD} -> {GR2_OUTDOOR_MAX_ROPE_NEW} m')
+    tr = objs[GR2_TENTACLE_ROOT_TR]; assert tr.type.name == 'Transform', tr.type.name
+    ttt = tree(tr)
+    assert ttt['m_GameObject']['m_PathID'] == -2663158296478371981, ttt['m_GameObject']
+    s0 = ttt['m_LocalScale']['x']
+    assert all(abs(ttt['m_LocalScale'][a] - 0.42799) < 1e-4 for a in 'xyz'), ttt['m_LocalScale']
+    s1 = s0 * GR2_TENTACLE_SCALE_MUL
+    ttt['m_LocalScale'] = {'x': s1, 'y': s1, 'z': s1}
+    tr.save_typetree(ttt)
+    print(f'GR2. outdoorMaxRopeLength {GR2_OUTDOOR_MAX_ROPE_OLD} -> {GR2_OUTDOOR_MAX_ROPE_NEW} m; PhysicsBasedAITentacle scale {s0:.5f} -> {s1:.5f} (x{GR2_TENTACLE_SCALE_MUL})')
 
 fix_engine_sounds()   # N4 (3 Dec round 3): supersedes fix_uber_engine() (no longer called, hum restored by leaving it alone)
 fix_rise_timing()   # Phase 1 (22 Dec): donor IdleRaf 0.9, earlier Horn/AIEnable/RiseFinished + StartTimer (paired with fix_rise_hotstart_timer below)
@@ -1899,12 +1910,12 @@ fix_storm_overcast()
 fix_bolt_light_noshadow()
 fix_sinkhole_top_asphalt()
 fix_probe_head_roll()
-fix_probe_lag_joint_star()   # P6-D3 (N5): after fix_probe_head_roll() (reads the probe head bone's final rotation); UNTESTED IN GAME
+fix_tentacle_grab_reach()   # GR2 (23 Dec, Phase 2): outdoorMaxRopeLength 100 -> 75 m + PhysicsBasedAITentacle x1.20 (before joint star)
+fix_probe_lag_joint_star()   # P6-D3 (N5): after fix_probe_head_roll() and fix_tentacle_grab_reach(); reads final root/head transforms
 fix_probe_hum_on_head()
 fix_probe_hum_clip()
 fix_probe_steel()
 fix_probe_bounds()   # PR5 (22 Dec): enlarge saved m_AABB on all 9 2005-Probe-Visual SkinnedMeshRenderers so probe does not cull up close
-fix_tentacle_grab_reach()   # GR2 (23 Dec, Phase 2): cap Legacy2005Restoration.outdoorMaxRopeLength 100 -> 75 m so tentacle root stays in hip port
 fix_uber_beam_split()
 fix_lamp_night_parity()
 fix_rising_music()

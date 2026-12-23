@@ -180,6 +180,7 @@ P5A_CHECKS = [(f'P5-A1 disc fade + centre switch {pid}', pid, lambda t: bool(t['
     ('rise horn = the 2005 donor clip (PCM sha1 ec4a1fe0a001; checked 5 Dec)', 1840338292820522878, lambda t: hashlib.sha1(_p11_pcm_bytes(1840338292820522878)).hexdigest()[:12] == 'ec4a1fe0a001'),
 ] if EDITION == 'movie' else []) + [
     ('GR2 Legacy2005Restoration.outdoorMaxRopeLength = 75.0', -441284599515626931, lambda t: abs(t['outdoorMaxRopeLength'] - 75.0) < 1e-4),
+    ('GR2 PhysicsBasedAITentacle root scale = 0.51359 (1.20x)', 1167451728622326007, lambda t: all(abs(t['m_LocalScale'][a] - 0.513588) < 1e-4 for a in 'xyz')),
 ]
 CHECKS = CHECKS + P5A_CHECKS + verify_p3a.RISE_CHECKS + verify_p3a.EDITION_CHECKS[EDITION]
 bad = 0
