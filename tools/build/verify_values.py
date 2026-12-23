@@ -178,9 +178,14 @@ P5A_CHECKS = [(f'P5-A1 disc fade + centre switch {pid}', pid, lambda t: bool(t['
     ('P11 recall1 at the close horns\' level (movie edition)', -5095958807380511965, lambda t: _p11_level_ok(-5095958807380511965)),
     ('P11 recall2 at the close horns\' level (movie edition)', -4316190508232933374, lambda t: _p11_level_ok(-4316190508232933374)),
     ('rise horn = the 2005 donor clip (PCM sha1 ec4a1fe0a001; checked 5 Dec)', 1840338292820522878, lambda t: hashlib.sha1(_p11_pcm_bytes(1840338292820522878)).hexdigest()[:12] == 'ec4a1fe0a001'),
-] if EDITION == 'movie' else [])
+] if EDITION == 'movie' else []) + [
+    ('GR2 Legacy2005Restoration.outdoorMaxRopeLength = 75.0', -441284599515626931, lambda t: abs(t['outdoorMaxRopeLength'] - 75.0) < 1e-4),
+]
 CHECKS = CHECKS + P5A_CHECKS + verify_p3a.RISE_CHECKS + verify_p3a.EDITION_CHECKS[EDITION]
 bad = 0
+ok_hdr = (env.file.version_engine == '6000.7.0f1')
+print('OK  ' if ok_hdr else 'FAIL', f'U8 BundleFile version_engine = 6000.7.0f1 (got {env.file.version_engine})')
+bad += not ok_hdr
 for name, pid, fn in CHECKS:
     try: ok = bool(fn(objs[pid].read_typetree()))
     except Exception as e: ok = False; name += f' ({type(e).__name__}: {e})'

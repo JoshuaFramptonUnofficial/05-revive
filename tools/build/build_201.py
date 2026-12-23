@@ -1809,7 +1809,17 @@ def fix_storm_texture_streaming():
         tt = tree(o); assert tt['m_StreamingMipmaps'] is True or tt['m_StreamingMipmaps'] == 1, (name, tt['m_StreamingMipmaps'])
         tt['m_StreamingMipmaps'] = False; o.save_typetree(tt)
     print(f'U7. mipmap streaming off on {len(STORM_STREAM_OFF)} storm and cloud textures')
-# ===== end game update 27459165 ==========================================================================================
+# Game build 27615308 (23 Dec 2026) added TripodModRegistry.BundleUnityVersion1222, which reads the first 96 bytes of
+# the .bundle file (UnityFS container header: signature\0, uint32 format, version_player\0, version_engine\0) and throws
+# InvalidDataException in ResolveEntry if version_engine != Application.unityVersion (6000.7.0f1). SerializedFile.unity_version
+# inside the bundle stays at 6000.6.0f1 so Unity's native deserializer uses the true 6000.6.0f1 binary layout.
+BUNDLE_UNITY_VERSION_FROM = '6000.6.0f1'
+BUNDLE_UNITY_VERSION_TO   = '6000.7.0f1'
+def fix_bundle_unity_version():
+    assert env.file.version_engine == BUNDLE_UNITY_VERSION_FROM, env.file.version_engine
+    env.file.version_engine = BUNDLE_UNITY_VERSION_TO
+    print(f'U8. BundleFile version_engine {BUNDLE_UNITY_VERSION_FROM} -> {BUNDLE_UNITY_VERSION_TO}')
+# ===== end game update 27459165 / 27615308 ===============================================================================
 
 # ---- PR5 (22 Dec 2026): probe vanishes when camera gets close ------------------------------------------------------------
 # The game turns off SkinnedMeshRenderer.updateWhenOffscreen when the anchor is >~14 m from the camera, so Unity falls back
@@ -1838,6 +1848,23 @@ def fix_probe_bounds():
         tt['m_AABB']['m_Extent'] = {'x': ext, 'y': ext, 'z': ext}
         o.save_typetree(tt)
     print(f'PR5. Enlarged saved m_AABB bounds on all {len(PROBE_BOUNDS)} SkinnedMeshRenderers under 2005-Probe-Visual (UpdateWhenOffscreen kept on)')
+
+# ---- GR2 (23 Dec 2026, Phase 2): tentacles grab from too far / root visible in 1st person -------------------------------
+# Live trace on build 27615308 (P18): BuildLegacyWrapSlot caps _legacyOutdoorRopeLimit at 100.52 m (physical bound chain
+# ~102.52 m), and Legacy2005Restoration.outdoorMaxRopeLength was 100.0 m, so TripodGroundGrab3D.ReachCap() allowed starting
+# grabs up to 100 m straight-line (98 m seen live). The curved dive + wrap + fleeing victim push trail length past 102.5 m;
+# ProbeSnakeBody.Drive samples from tip (arc=0) backward, pulling the root out of the hip port into 1st-person view.
+# Lowering outdoorMaxRopeLength 100.0 -> 75.0 keeps a 47.3 m horizontal ground radius while leaving 27.5 m of chain slack.
+GR2_OUTDOOR_MAX_ROPE_OLD = 100.0
+GR2_OUTDOOR_MAX_ROPE_NEW = 75.0
+def fix_tentacle_grab_reach():
+    o = objs[RED_OPTOUT_TEMPLATE_MB]  # -441284599515626931 Legacy2005Restoration on 2005TripodRestored
+    assert cls(o) == 'Legacy2005Restoration', cls(o)
+    tt = tree(o)
+    assert abs(tt['outdoorMaxRopeLength'] - GR2_OUTDOOR_MAX_ROPE_OLD) < 1e-4, tt['outdoorMaxRopeLength']
+    tt['outdoorMaxRopeLength'] = GR2_OUTDOOR_MAX_ROPE_NEW
+    o.save_typetree(tt)
+    print(f'GR2. Legacy2005Restoration.outdoorMaxRopeLength {GR2_OUTDOOR_MAX_ROPE_OLD} -> {GR2_OUTDOOR_MAX_ROPE_NEW} m')
 
 fix_engine_sounds()   # N4 (3 Dec round 3): supersedes fix_uber_engine() (no longer called, hum restored by leaving it alone)
 fix_rise_timing()   # Phase 1 (22 Dec): donor IdleRaf 0.9, earlier Horn/AIEnable/RiseFinished + StartTimer (paired with fix_rise_hotstart_timer below)
@@ -1877,6 +1904,7 @@ fix_probe_hum_on_head()
 fix_probe_hum_clip()
 fix_probe_steel()
 fix_probe_bounds()   # PR5 (22 Dec): enlarge saved m_AABB on all 9 2005-Probe-Visual SkinnedMeshRenderers so probe does not cull up close
+fix_tentacle_grab_reach()   # GR2 (23 Dec, Phase 2): cap Legacy2005Restoration.outdoorMaxRopeLength 100 -> 75 m so tentacle root stays in hip port
 fix_uber_beam_split()
 fix_lamp_night_parity()
 fix_rising_music()
@@ -1893,6 +1921,7 @@ fix_rise_hole_close()   # P11 (5 Dec): after the smoke fix, so the rim emitters 
 fix_rise_hole_radius()  # 6 Dec: hole top -15% (Ground_Mask only, after the portal fix that lifts the mask)
 fix_vfx_runtime_version()   # 17 Dec: game update 27459165 (VFX Graph runtime 43)
 fix_storm_texture_streaming()   # 17 Dec: storm looked low resolution after the update (hypothesis)
+fix_bundle_unity_version()   # 23 Dec: game update 27615308 (TripodModRegistry.BundleUnityVersion1222 checks UnityFS header)
 if EDITION == 'og': apply_edition_og()
 flush_clip_data()
 with open(out, 'wb') as f: f.write(env.file.save(packer='lz4'))

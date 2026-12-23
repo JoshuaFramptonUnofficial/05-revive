@@ -129,6 +129,15 @@ def check_manifest(m, entries, zf):
             bad("the file does not match its manifest hash: " + name)
     if bundle:
         check_hash(bundle, m.get("bundleSha256"), True)
+        bit = entries.get(bundle.lower())
+        if bit is not None:
+            hdr = zf.open(bit).read(96)
+            if hdr.startswith(b"UnityFS\x00") and len(hdr) >= 13:
+                p0 = hdr.find(b"\x00", 12)
+                p1 = hdr.find(b"\x00", p0 + 1) if p0 != -1 else -1
+                bver = hdr[p0 + 1:p1].decode("ascii", "replace") if p1 > p0 + 1 else ""
+                if bver != EXPORT_EDITOR_VERSION:
+                    bad("bundle UnityFS header version is %r, expected %r (build 27615308 BundleUnityVersion1222)" % (bver, EXPORT_EDITOR_VERSION))
     if data:
         if data.lower() not in entries:
             bad("the declared data file is missing")
