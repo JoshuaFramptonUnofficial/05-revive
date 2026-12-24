@@ -1674,20 +1674,53 @@ RH_DAT_SINK, RH_DAT_FX = 4147863179953254414, -6540112717637794299      # Destro
 # 6 Dec (user): the whole rise hole 20% smaller in radius. The Sinkhole root has no Quake curves (the clip keys only the 'Middle/polySurface...' chunks),
 # so scaling its x/z shrinks the chunk ring, shaft, mask, VFX smoke boxes and rim emitters together; y stays (all the plane heights above are exact).
 # The opening's centre (mask AABB centre, Sinkhole-local) stays where it is, so the hole shrinks around its own middle.
-RH_RADIUS_F = 0.85   # 6 Dec, second try: top opening x0.85 (user: 10-20% smaller, shaft walls unchanged). The first try scaled the
-                    # Sinkhole root x0.8 and the user saw no change in game; this one scales only Ground_Mask (the stencil cut-out that
-                    # defines the top opening), so the shaft (Sinkhole_Mesh_Sides) keeps its size and the rim overlaps it.
+RH_RADIUS_F = 0.50   # CR1 (23 Dec, Phase 4): 50% crater size (~41.3 x 49.6 m, comfortably wider than ~24 m tripod footprint) while
+                     # keeping the original cracked outline (NOT an oval) by scaling Ground_Mask, Middle (272 cracked chunks), and
+                     # Sinkhole_Mesh_Sides TOGETHER in X/Z around the opening's centre, plus pulling the 8 smoke emitters inward.
+RH_CRACK_START_DROP_M = 0.90   # CR2 (23 Dec, Phase 4): Middle starts 0.90 m lower (-1.4 m) at t=0 and rises smoothly to +0.15 m over 4.5 s
+RH_CRACK_PEAK_LIFT_M = 0.15
 def fix_rise_hole_radius():
-    o = objs[RH_MASK_T]; t = tree(o)
-    assert t['m_Father']['m_PathID'] == RH_SINK_T and t['m_LocalScale'] == {'x': 1.0, 'y': 1.0, 'z': 1.0} and t['m_LocalRotation']['w'] == 1.0, (t['m_LocalScale'], t['m_LocalRotation'])
     gm = tree(objs[RH_MASK_GO]); mf = [objs[c['component']['m_PathID']] for c in gm['m_Component'] if objs[c['component']['m_PathID']].type.name == 'MeshFilter'][0]
     ab = objs[tree(mf)['m_Mesh']['m_PathID']].read_typetree()['m_LocalAABB']; cx, cz = ab['m_Center']['x'], ab['m_Center']['z']
     assert ab['m_Extent']['y'] == 0.0, ab['m_Extent']                     # flat mask, identity rotation: local x/z is the opening's plane
-    t['m_LocalPosition']['x'] += (1.0 - RH_RADIUS_F) * cx                 # keep the opening centred where it was
-    t['m_LocalPosition']['z'] += (1.0 - RH_RADIUS_F) * cz
-    t['m_LocalScale']['x'] = RH_RADIUS_F; t['m_LocalScale']['z'] = RH_RADIUS_F
-    o.save_typetree(t)
-    print(f'P12. rise hole top x{RH_RADIUS_F}: Ground_Mask scale x/z 1 -> {RH_RADIUS_F} (y 1), centre kept; Sinkhole root and shaft walls unchanged')
+    for tid in (RH_MASK_T, RH_MIDDLE_T, RH_SIDES_T):
+        o = objs[tid]; t = tree(o)
+        assert t['m_Father']['m_PathID'] == RH_SINK_T and t['m_LocalScale'] == {'x': 1.0, 'y': 1.0, 'z': 1.0} and t['m_LocalRotation']['w'] == 1.0, (tid, t['m_LocalScale'], t['m_LocalRotation'])
+        t['m_LocalPosition']['x'] += (1.0 - RH_RADIUS_F) * cx             # keep the opening centred where it was
+        t['m_LocalPosition']['z'] += (1.0 - RH_RADIUS_F) * cz
+        t['m_LocalScale']['x'] = RH_RADIUS_F; t['m_LocalScale']['z'] = RH_RADIUS_F
+        o.save_typetree(t)
+    emitters = RH_SMOKE_VFX + [_rh_pid(f'rim-smoke-{n}-VisualEffect') for n in range(RH_RIM_SMOKE)]
+    for vid in emitters:
+        g = tree(objs[tree(objs[vid])['m_GameObject']['m_PathID']])
+        tr = [c['component']['m_PathID'] for c in g['m_Component'] if objs[c['component']['m_PathID']].type.name == 'Transform'][0]
+        tt = tree(objs[tr])
+        tt['m_LocalPosition']['x'] = cx + (tt['m_LocalPosition']['x'] - cx) * RH_RADIUS_F
+        tt['m_LocalPosition']['z'] = cz + (tt['m_LocalPosition']['z'] - cz) * RH_RADIUS_F
+        tt['m_LocalScale']['x'] *= RH_RADIUS_F; tt['m_LocalScale']['z'] *= RH_RADIUS_F
+        objs[tr].save_typetree(tt)
+    print(f'CR1. rise hole x{RH_RADIUS_F}: Ground_Mask + Middle (272 chunks) + Sinkhole_Mesh_Sides + 8 smoke emitters scaled x/z -> {RH_RADIUS_F} (y 1), original crack outline preserved')
+
+def fix_rise_cracks_fade_in():
+    o = objs[RH_QUAKE_CLIP]; t = tree(o)
+    pc = t['m_PositionCurves'][0]; assert 'path' in pc and 'curve' in pc and pc['path'].startswith('Middle/'), tuple(pc)
+    ck = pc['curve']['m_Curve'] if isinstance(pc['curve'], dict) else pc['curve']
+    k0 = ck[0]
+    p0 = dict(tree(objs[RH_MIDDLE_T])['m_LocalPosition'])
+    def pkey(t_, dy_m):
+        k = _copy.deepcopy(k0)
+        p = {'x': p0['x'], 'y': p0['y'] + dy_m / RH_UNIT_M, 'z': p0['z']}
+        for a in 'xyz':
+            k['value'][a] = p[a]
+            for s in ('inSlope', 'outSlope'):
+                if isinstance(k[s], dict): k[s][a] = 0.0
+        k['time'] = t_; return k
+    c = _copy.deepcopy(pc); c['path'] = 'Middle'
+    keys = [pkey(0.0, -RH_CRACK_START_DROP_M), pkey(RH_OPEN_CLIP_T, RH_CRACK_PEAK_LIFT_M), pkey(RH_OPEN_CLIP_T + 0.10, 0.0), pkey(3.79, 0.0)]
+    if isinstance(c['curve'], dict): c['curve']['m_Curve'] = keys
+    else: c['curve'] = keys
+    t['m_PositionCurves'].append(c); o.save_typetree(t)
+    print(f'CR2. Quake clip: + Middle position curve (rises -{RH_CRACK_START_DROP_M} m -> +{RH_CRACK_PEAK_LIFT_M} m over 0..{RH_OPEN_CLIP_T * 10:g} s, settles to 0 at {(RH_OPEN_CLIP_T + 0.10) * 10:g} s)')
 
 def _rh_step_key(k0, t, v):
     k = _copy.deepcopy(k0); k.update(time=t, value=v, inSlope=float('inf'), outSlope=float('inf')); return k
@@ -1958,8 +1991,9 @@ fix_rise_hole_portal()
 fix_rise_hole_gate()
 fix_rise_hole_nodecals()
 fix_rise_smoke()
-fix_rise_hole_close()   # P11 (5 Dec): after the smoke fix, so the rim emitters it adds are switched off too
-fix_rise_hole_radius()  # 6 Dec: hole top -15% (Ground_Mask only, after the portal fix that lifts the mask)
+fix_rise_hole_radius()  # CR1 (23 Dec): 50% aligned crater (Ground_Mask + Middle + Sinkhole_Mesh_Sides + 8 smoke emitters) BEFORE fix_rise_hole_close
+fix_rise_hole_close()   # P11 (5 Dec): after smoke & radius fixes, so the 50%-aligned emitters are recorded accurately
+fix_rise_cracks_fade_in()   # CR2 (23 Dec): Middle rises smoothly out of the road over 0..4.5 s as the tremor builds
 fix_vfx_runtime_version()   # 17 Dec: game update 27459165 (VFX Graph runtime 43)
 fix_storm_texture_streaming()   # 17 Dec: storm looked low resolution after the update (hypothesis)
 fix_bundle_unity_version()   # 23 Dec: game update 27615308 (TripodModRegistry.BundleUnityVersion1222 checks UnityFS header)

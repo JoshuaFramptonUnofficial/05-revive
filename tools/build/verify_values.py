@@ -134,7 +134,9 @@ CHECKS = [
     ('PR5 probe bounds ProbeHeadFix 0.054', 6110777673887875067, lambda t: bool(t['m_UpdateWhenOffscreen']) and t['m_AABB']['m_Center'] == {'x': 0.0, 'y': 0.0, 'z': 0.0} and all(abs(t['m_AABB']['m_Extent'][a] - 0.054) < 1e-5 for a in 'xyz')),
     ('N1 BodyMesh renderer scale 1 (was 100)', 484159112650975066, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [1.0, 1.0, 1.0]),
     ('P12 Sinkhole root untouched (scale 2.2724 uniform)', -4928634838486288229, lambda t: all(abs(v - 2.27239990234375) < 1e-6 for v in t['m_LocalScale'].values())),
-    ('P12 rise hole top x0.85 (Ground_Mask scale x/z 0.85, y 1)', -5648752287448648138, lambda t: all(abs(t['m_LocalScale'][a] - 0.85) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
+    ('CR1 rise hole x0.50 Ground_Mask (scale x/z 0.50, y 1)', -5648752287448648138, lambda t: all(abs(t['m_LocalScale'][a] - 0.50) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
+    ('CR1 rise hole x0.50 Middle chunks (scale x/z 0.50, y 1)', 849137144785255243, lambda t: all(abs(t['m_LocalScale'][a] - 0.50) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
+    ('CR1 rise hole x0.50 Sinkhole_Mesh_Sides (scale x/z 0.50, y 1)', -5338539720444585155, lambda t: all(abs(t['m_LocalScale'][a] - 0.50) < 1e-6 for a in 'xz') and t['m_LocalScale']['y'] == 1.0),
     ('N1 RagdollSetup/HeadMesh untouched', -5502453858635196046, lambda t: [t['m_LocalScale'][a] for a in 'xyz'] == [100.0, 100.0, 100.0]),
     ('P5-C Rising music stereo + distance', 2953550898714604329, lambda t: [k['value'] for k in t['panLevelCustomCurve']['m_Curve']] == [1.0] and [k['value'] for k in t['spreadCustomCurve']['m_Curve']] == [1.0] and not t['Spatialize'] and t['MaxDistance'] == 900.0 and t['rolloffMode'] == 2),
     ('P5-C2 Music GO pilot-mute comp', -7550899719202977543, lambda t: len(t['m_Component']) == 3 and t['m_Component'][2]['component']['m_PathID'] == 7916870889114350658 and t['m_IsActive']),
@@ -170,11 +172,12 @@ P5A_CHECKS = [(f'P5-A1 disc fade + centre switch {pid}', pid, lambda t: bool(t['
     ('P5-A3 overcast cloud layer', 8404938506515281123, lambda t: all((t[l]['opacityR']['m_Value'], t[l]['opacityA']['m_Value']) == (0.0, 1.0) for l in ('layerA', 'layerB'))),
     # ---- P11 (5 Dec 2026, test-n batch) ----
     ('P11 hole gate: off 0-4.5 s, on, off again at 150 s', -3130467568247269541, lambda t: [(round(k['time'], 3), k['value']) for k in t['m_FloatCurves'][0]['curve']['m_Curve']] == [(0.0, 0.0), (0.45, 1.0), (15.0, 0.0)] and t['m_FloatCurves'][0]['path'] == ''),
-    ('P11 smoke emitters drop 3 km at 150 s with the hole closing (position curves)', -3130467568247269541, lambda t: len(t['m_PositionCurves']) == 282 and sorted(c['path'] for c in t['m_PositionCurves'] if '/' not in c['path']) == ['smoke', 'smoke (1)', 'smoke (2)', 'smoke (3)', 'smoke (4)', 'smoke rim 0', 'smoke rim 1', 'smoke rim 2']
+    ('P11 smoke emitters drop 3 km at 150 s with the hole closing (position curves)', -3130467568247269541, lambda t: len(t['m_PositionCurves']) == 283 and sorted(c['path'] for c in t['m_PositionCurves'] if c['path'].startswith('smoke')) == ['smoke', 'smoke (1)', 'smoke (2)', 'smoke (3)', 'smoke (4)', 'smoke rim 0', 'smoke rim 1', 'smoke rim 2']
         and all([round(k['time'], 3) for k in _p11_keys(c)] == [0.0, 14.999, 15.0]
                 and _p11_keys(c)[0]['value'] == _p11_keys(c)[1]['value']
                 and sum((_p11_keys(c)[2]['value'][a] - _p11_keys(c)[0]['value'][a]) ** 2 for a in 'xyz') > 2500.0
-                for c in t['m_PositionCurves'] if '/' not in c['path'])),
+                for c in t['m_PositionCurves'] if c['path'].startswith('smoke'))),
+    ('CR2 Middle cracks emerge smoothly 0..4.5 s in Quake clip', -3130467568247269541, lambda t: any(c['path'] == 'Middle' and [round(k['time'], 2) for k in _p11_keys(c)] == [0.0, 0.45, 0.55, 3.79] and _p11_keys(c)[0]['value']['y'] < _p11_keys(c)[1]['value']['y'] for c in t['m_PositionCurves'])),
     ('P11 Sinkhole destroyed at 200 s (was 550)', 4147863179953254414, lambda t: t['time'] == 200.0),
     ('P11 Sinkhole_FX destroyed at 150 s (was 550)', -6540112717637794299, lambda t: t['time'] == 150.0),
 ] + ([
