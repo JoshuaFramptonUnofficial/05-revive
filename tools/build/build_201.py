@@ -1468,7 +1468,7 @@ RH_CPV_TEMPLATE = -659887506634899778  # 2005TripodRestored/.../OverlayCamera/Ef
 RH_ARRIVAL_ROOT = 2848720706597847536  # GameObject RisingTripod (container 'arrival-restored')
 RH_UNIT_M = 2.27239990234375 * 8.321292877197266   # metres per Sinkhole-local unit (18.909)
 RH_MASK_LIFT_M = 0.05                  # mask above the authored chunk-top plane (P4 used 0.5: the opening's side showed)
-RH_SINK_DROP_M = 0.5                   # chunks + shaft walls lowered (authored top is +0.28 m over RisingPosition)
+RH_SINK_DROP_M = 0.25                  # chunks + shaft walls lowered: flush with the ground (authored top is +0.28 m over RisingPosition); was 0.5 until test-v04
 RH_LAYER_SHAFT, RH_LAYER_MASK, RH_LAYER_TRIPOD = 22, 2, 21
 RH_DRAW_TRIPOD = True                  # (b) draw layer 21 'Tripod' inside the opening
 RH_SIDES_MAT = -706839795053427367     # Quake_Ground_Sides_mtl (272 chunk sides + Sinkhole_Mesh_Sides)
@@ -1668,7 +1668,8 @@ def fix_rise_smoke():
 # Rise timing for reference: quake about 52 s, the tripod is up about 60-80 s after the sinkhole starts.
 # 6 Dec (user): the smoke must stay on until the hole is patched and only then fade out (no early thinning / flicker at 110 s):
 # emission stops WHEN the hole closes; the alive puffs (20-40 s lifetime) then fade out by themselves after it.
-RH_SMOKE_STOP_S, RH_CLOSE_S, RH_DESTROY_S, RH_SMOKE_DROP_M = 150.0, 150.0, 200.0, 3000.0
+# 25 Dec: the game's real hole closes when the Sinkhole object goes (200 s), so the smoke now runs until 175 s and is thinning out as the ground returns.
+RH_SMOKE_STOP_S, RH_CLOSE_S, RH_DESTROY_S, RH_SMOKE_DROP_M = 175.0, 150.0, 200.0, 3000.0
 RH_DAT_SINK, RH_DAT_FX = 4147863179953254414, -6540112717637794299      # DestroyAfterTime on Sinkhole / Sinkhole_FX
 
 # 6 Dec (user): the whole rise hole 20% smaller in radius. The Sinkhole root has no Quake curves (the clip keys only the 'Middle/polySurface...' chunks),
@@ -1726,7 +1727,7 @@ def _rh_step_key(k0, t, v):
     k = _copy.deepcopy(k0); k.update(time=t, value=v, inSlope=float('inf'), outSlope=float('inf')); return k
 
 def fix_rise_hole_close():
-    assert RH_OPEN_CLIP_T * 10 < RH_SMOKE_STOP_S <= RH_CLOSE_S < RH_DESTROY_S - 40
+    assert RH_OPEN_CLIP_T * 10 < RH_CLOSE_S <= RH_SMOKE_STOP_S < RH_DESTROY_S - 20
     o = objs[RH_QUAKE_CLIP]; t = tree(o)
     gate = [c for c in t['m_FloatCurves'] if c['path'] == '' and c['attribute'] == 'm_Enabled']
     assert len(gate) == 1 and [(k['time'], k['value']) for k in gate[0]['curve']['m_Curve']] == [(0.0, 0.0), (RH_OPEN_CLIP_T, 1.0)], gate
@@ -1939,6 +1940,173 @@ def fix_tentacle_grab_reach():
     tr.save_typetree(ttt)
     print(f'GR2. outdoorMaxRopeLength {GR2_OUTDOOR_MAX_ROPE_OLD} -> {GR2_OUTDOOR_MAX_ROPE_NEW} m; PhysicsBasedAITentacle scale {s0:.5f} -> {s1:.5f} (x{GR2_TENTACLE_SCALE_MUL})')
 
+# ==== test-v05 (25 Dec 2026, game build 27655002): data fixes. Causes and code reading: ====
+V5_PP = lambda p: {'m_FileID': 0, 'm_PathID': p}
+def _v5_pid(tag):
+    return int.from_bytes(_hashlib.md5(('p05-v05:' + tag).encode()).digest()[:8], 'little', signed=True)
+def _v5_call(target, typename, method, mode, f=0.0, b=0, s=''):      # persistent UnityEvent call; mode 1 void, 4 float, 5 string, 6 bool
+    return {'m_Target': V5_PP(target), 'm_TargetAssemblyTypeName': typename, 'm_MethodName': method, 'm_Mode': mode,
+            'm_Arguments': {'m_ObjectArgument': V5_PP(0), 'm_ObjectArgumentAssemblyTypeName': 'UnityEngine.Object, UnityEngine',
+                            'm_IntArgument': 0, 'm_FloatArgument': f, 'm_StringArgument': s, 'm_BoolArgument': b}, 'm_CallState': 2}
+def _v5_add_component(go_id, tmpl_id, tag, data):                    # new component on a GameObject of the tripod prefab (preload table kept right)
+    orig = objs[tmpl_id]; sf = orig.assets_file; pid = _v5_pid(tag); assert pid not in objs, 'path id clash'
+    o = _OR(sf, orig.reader, pid, orig.type_id, orig.serialized_type, orig.class_id, orig.type, 0, 0, None, None)
+    data['m_GameObject'] = V5_PP(go_id); o.save_typetree(data); sf.objects[pid] = o; objs[pid] = o; _TT[pid] = data
+    go = objs[go_id]; tgo = tree(go); tgo['m_Component'].append({'component': V5_PP(pid)}); go.save_typetree(tgo)
+    ab = [x for x in env.objects if x.type == _CID.AssetBundle]; assert len(ab) == 1
+    ab = ab[0]; tab = tree(ab)
+    ent = [v for k, v in tab['m_Container'] if v['asset']['m_PathID'] == NOSHELL_ROOT]; assert len(ent) == 1
+    ent = ent[0]; end = ent['preloadIndex'] + ent['preloadSize']
+    tab['m_PreloadTable'][end:end] = [V5_PP(pid)]
+    for k, v in tab['m_Container']:
+        if v is ent: v['preloadSize'] += 1
+        elif v['preloadIndex'] >= end: v['preloadIndex'] += 1
+    ab.save_typetree(tab); return pid
+
+# HO2 (Uberpod plays the 2005 horns) + HO3 (distant horns mixed into close ones).
+# TripodAIController.SelectLegacy2005CloseHorn picks the bank: probe or aliens out -> recallHornsClose (05recall1/2, which sound far away);
+# NormalHorn == 0 -> damagedhorns; else healthyhorns. Nothing in the game sets NormalHorn to 0 for this mod, so the damaged bank is free to hold the
+# Uberpod's own horns: an OnEnableEvent on the Uberpod-only head collider keeps NormalHorn 0 (Repeater 0.5 s, because AI horns set it to 1).
+# The order horns (crowdSpotted / battle / answer) hold the 05close clips and are played directly; empty arrays fall back to the bank choice above.
+V5_UBER_HEAD_GO = 3428292859290693967      # HeadCollider (1): off until ConvertToUber
+V5_ONENABLE_TMPL = 6522251508169140550     # OnEnableEvent on AnimLightProps (1)
+AI_TYPE = 'TripodAIController, Assembly-CSharp'
+def fix_horn_banks():
+    o = objs[AI_ID]; t = tree(o)
+    assert t['NormalHorn'] == 0 and len(t['healthyhorns']) == 8 and len(t['healthydistanthorns']) == 8 and len(t['UberHornClose']) == 27 and len(t['UberHornDistant']) == 16
+    assert len(t['recallHornsClose']) == 2 and t['recallHorns'] == t['recallHornsClose'] == t['recallOrderHorns']
+    cp = lambda k: [dict(x) for x in t[k]]
+    t['recallHornsClose'] = cp('healthyhorns'); t['recallHorns'] = cp('healthydistanthorns')      # recallOrderHorns (the Recall order itself) stays
+    t['damagedhorns'] = cp('UberHornClose'); t['damageddistanthorns'] = cp('UberHornDistant')
+    for k in ('crowdSpottedHorns', 'battleHorns', 'answerHorns'):
+        assert len(t[k]) == 8, k; t[k] = []
+    t['NormalHorn'] = 1; o.save_typetree(t)
+    g = tree(objs[V5_UBER_HEAD_GO]); assert g['m_Name'] == 'HeadCollider (1)' and not g['m_IsActive']
+    assert cls(objs[V5_ONENABLE_TMPL]) == 'OnEnableEvent'
+    d = _copy.deepcopy(tree(objs[V5_ONENABLE_TMPL])); off = lambda: _v5_call(AI_ID, AI_TYPE, 'set_NetworkNormalHorn', 6, b=0)
+    ev = lambda *c: {'m_PersistentCalls': {'m_Calls': list(c)}}
+    d.update(m_Enabled=1, OnEnabled=ev(off()), Repeater=ev(off()), OnDisabled=ev(), delayed=1, delay=1.0,
+             DelayedOnEnabled=ev(_v5_call(AI_ID, AI_TYPE, 'EnsureMovementAudioPlayingLocal', 1)))      # HO4: engine and walk back on after the conversion
+    pid = _v5_add_component(V5_UBER_HEAD_GO, V5_ONENABLE_TMPL, 'uber-horn-event', d)
+    print(f'HO2/HO3. horn banks: probe/alien horns = 05close / 05far, damaged banks = Uberpod horns (27/16), order horns -> bank choice; Uberpod event {pid}')
+
+# HO4: RiseFinished sets the walk and engine volumes to 0 and only the hot start brings them back (all to 1.0, so the engine hum loses its 0.6).
+# Two seconds after the hot start, make sure both loops play and put the hum back to its level. The Ensure method keeps quiet when the tripod is
+# sick, dead or still rising (its own check).
+V5_ENGINE_TIMER_S = RISE_HOTSTART_DELAY + 2
+def fix_engine_after_rise():
+    d = _copy.deepcopy(tree(objs[RISE_TIMER_TEMPLATE]))       # same settings as fix_rise_hotstart_timer; the StartTimer event starts both
+    d.update(m_Enabled=1, hours=0, minutes=0, startAtRuntime=0, countMethod=1, outputType=0, timerRunning=0)
+    d['seconds'] = V5_ENGINE_TIMER_S; d['timeRemaining'] = float(V5_ENGINE_TIMER_S)
+    d['onTimerEnd'] = {'m_PersistentCalls': {'m_Calls': [
+        _v5_call(AI_ID, AI_TYPE, 'EnsureMovementAudioPlayingLocal', 1),
+        _v5_call(ENGINE_SRC, 'UnityEngine.AudioSource, UnityEngine', 'set_volume', 4, f=ENGINE_VOLUME)]}}
+    pid = _v5_add_component(RISE_ANIM_GO, RISE_TIMER_TEMPLATE, 'engine-after-rise', d)
+    print(f'HO4. Timer {pid} ({V5_ENGINE_TIMER_S} s after RiseFinished): walk + engine loops on, engine volume {ENGINE_VOLUME}')
+
+# WA3: Sinkhole.Awake / Update now own Sinkhole.musics: they force it to 2D and set its volume to 0 while the local player pilots any pod, and
+# RisingSequenceSync stops every sinkholeAudio source when the tripod is up. Take the Music source out of both references and let it start by itself
+# (PlayOnAwake) as a child of the Sinkhole animation object, which the game switches on at the start of the rise and which goes at 200 s.
+V5_RSS = -9098826607847480909              # RisingSequenceSync of the arrival rig
+V5_MUSIC_T = -1678607661219851672
+def fix_rising_music_own_start():
+    o = objs[SINKHOLE_MB]; t = tree(o); assert t['musics']['m_PathID'] == RISE_MUSIC_SRC and t['tpm']['m_PathID'] == 0
+    t['musics'] = V5_PP(0); o.save_typetree(t)
+    o = objs[V5_RSS]; t = tree(o); assert cls(o) == 'RisingSequenceSync'
+    i = [j for j, x in enumerate(t['sinkholeAudio']) if x['m_PathID'] == RISE_MUSIC_SRC]; assert len(i) == 1
+    t['sinkholeAudio'][i[0]] = V5_PP(0); o.save_typetree(t)
+    o = objs[RISE_MUSIC_SRC]; t = tree(o); assert t['m_Enabled'] == 1 and not t['m_PlayOnAwake'] and t['MaxDistance'] > 500 and not t['Mute']
+    t['m_PlayOnAwake'] = True; o.save_typetree(t)
+    g = tree(objs[MUTE_MUSIC_GO]); assert g['m_IsActive'] and len(g['m_Component']) == 2, 'the pilot mute must not be there'
+    m = objs[V5_MUSIC_T]; tm = tree(m); fa = objs[tm['m_Father']['m_PathID']]; tf = tree(fa)
+    kids = [c for c in tf['m_Children'] if c['m_PathID'] != V5_MUSIC_T]; assert len(kids) == len(tf['m_Children']) - 1
+    tf['m_Children'] = kids; fa.save_typetree(tf)
+    s = objs[RH_SINK_T]; ts = tree(s); ts['m_Children'].append(V5_PP(V5_MUSIC_T)); s.save_typetree(ts)
+    tm['m_Father'] = V5_PP(RH_SINK_T); tm['m_LocalPosition'] = {'x': 0.0, 'y': 0.0, 'z': 0.0}; m.save_typetree(tm)
+    print('WA3. Rising music: out of Sinkhole.musics and sinkholeAudio, starts by itself on the Sinkhole object (heard by the pilot too, distance range kept)')
+
+# TK1: Explode.SpareMilitaryPN1116 skips military vehicles when sparesFriendlyMilitary is set and Explode.ai is empty, which is the case for every
+# heat-ray blast (the game's own tripod too), so only a ray that touches the tank's collider itself destroys it. Off: a ray landing within the blast
+# radius (3 m, unchanged) destroys the vehicle, as it does for cars. The tripod's own death explosion (HDRPExplosion1) is left alone.
+def fix_tank_resistance():
+    n = 0
+    for o in list(env.objects):
+        if o.type.name != 'MonoBehaviour' or cls(o) != 'Explode': continue
+        t = tree(o); name = tree(objs[t['m_GameObject']['m_PathID']])['m_Name']
+        if not name.startswith(('HeatrayImpact', 'Explode')): assert name == 'HDRPExplosion1', name; continue
+        assert t['sparesFriendlyMilitary'] == 1 and t['ai']['m_PathID'] == 0 and t['damage'] == 100.0, name
+        t['sparesFriendlyMilitary'] = 0; o.save_typetree(t); n += 1
+    assert n == 130, n
+    print(f'TK1. {n} heat-ray blasts no longer spare military vehicles')
+
+# PR1 (blue-white plate in the middle of the first-person probe view) + the first-person part of PR2 (seeing into the head): ProbeSnakePilot hides the
+# probe's own head only for renderers UNDER the head bone (GatherOwnHead: head bone GetComponentsInChildren<Renderer>). The 2005 head is part of the
+# skinned mesh 'Body', which sits on the rig root, so it was never hidden. Under the head bone it is; a skinned mesh follows its bones, not its parent.
+# Body.003 keeps drawing the neck segments, and other players still see the head.
+V5_PROBE_BODY_GO = 8242273702445054932
+def fix_probe_head_first_person():
+    g = tree(objs[V5_PROBE_BODY_GO]); assert g['m_Name'] == 'Body' and g['m_IsActive']
+    tid = [c['component']['m_PathID'] for c in g['m_Component'] if objs[c['component']['m_PathID']].type.name == 'Transform'][0]
+    b = objs[tid]; tb = tree(b); fa = objs[tb['m_Father']['m_PathID']]; tf = tree(fa); assert tb['m_Children'] == []
+    assert tree(objs[tf['m_GameObject']['m_PathID']])['m_Name'] == '2005-Probe-Visual'
+    r = tree(objs[-7737457825553594360]); assert r['m_GameObject']['m_PathID'] == V5_PROBE_BODY_GO and r['m_RootBone']['m_PathID'] != 0
+    tf['m_Children'] = [c for c in tf['m_Children'] if c['m_PathID'] != tid]; fa.save_typetree(tf)
+    h = objs[PROBE_HEAD_T]; th = tree(h); th['m_Children'].append(V5_PP(tid)); h.save_typetree(th)
+    tb['m_Father'] = V5_PP(PROBE_HEAD_T); b.save_typetree(tb)
+    print('PR1/PR2. probe mesh Body moved under the head bone, so the game hides it from the pilot\'s own first-person camera')
+
+# PR3: a piloted probe breaks a door only with boost + forward held and the head moving forward at 0.75 m/s or more within the last 0.35 s
+# (ProbeDoorInteraction.FixedUpdate / OnHeadBlockedRam, code defaults). At the 0.5 m/s2 both this mod and the game's own probe ship with, that takes
+# 1.5 s and more than half a metre of free run, so a probe close to a door can never break it. 1.25 m/s2 needs 0.6 s and about 0.2 m.
+# Top speeds stay as they are; the computer-driven probe uses the same number.
+V5_PROBE_AGENT = -3633558116567147062
+V5_PROBE_ACCEL = 1.25
+def fix_probe_door_run_up():
+    o = objs[V5_PROBE_AGENT]; t = tree(o); assert cls(o) == 'ProbeSnakeAgent' and t['acceleration'] == 0.5 and t['playerSpeed'] == 1.0
+    t['acceleration'] = V5_PROBE_ACCEL; o.save_typetree(t)
+    print(f'PR3. probe acceleration 0.5 -> {V5_PROBE_ACCEL} m/s2 (door-breaking speed reached in 0.6 s instead of 1.5 s)')
+
+# CR1/CR2 for build 27655002: LegacyRiseOpening.Open (called the moment the Sinkhole object switches on) now cuts a REAL hole in terrain and roads, as wide
+# as Ground_Mask, clears props, turns our three see-through passes off by name and hides Ground_Mask. So the whole opening is there at t = 0 and the
+# ground pieces ARE the ground: they must start flush with it. The old CR2 curve (pieces 1.4 m down at t = 0) showed an open pit straight away.
+# Now: pieces flush, their upward jump (up to 4.7 m) cut to 15 %, and each piece starts later the further it is from the middle, so the ground caves in
+# from the centre outwards. Same delay on its position, rotation and scale curves.
+V5_HEAVE_F = 0.15
+V5_RIM_DELAY_CLIP = 0.35                    # clip time (x10 = seconds) at the rim
+def fix_rise_collapse():
+    import math
+    gm = tree(objs[RH_MASK_GO]); mf = [objs[c['component']['m_PathID']] for c in gm['m_Component'] if objs[c['component']['m_PathID']].type.name == 'MeshFilter'][0]
+    ab = objs[tree(mf)['m_Mesh']['m_PathID']].read_typetree()['m_LocalAABB']; c0, e0 = ab['m_Center'], ab['m_Extent']
+    mid = tree(objs[RH_MIDDLE_T]); delay = {}
+    for c in mid['m_Children']:
+        t = tree(objs[c['m_PathID']]); g = tree(objs[t['m_GameObject']['m_PathID']])
+        m = [objs[k['component']['m_PathID']] for k in g['m_Component'] if objs[k['component']['m_PathID']].type.name == 'MeshFilter'][0]
+        a = objs[tree(m)['m_Mesh']['m_PathID']].read_typetree()['m_LocalAABB']['m_Center']; p = t['m_LocalPosition']
+        r = math.hypot((p['x'] + a['x'] - c0['x']) / e0['x'], (p['z'] + a['z'] - c0['z']) / e0['z'])
+        delay['Middle/' + g['m_Name']] = V5_RIM_DELAY_CLIP * min(r, 1.0)
+    assert len(delay) == 272, len(delay)
+    o = objs[RH_QUAKE_CLIP]; t = tree(o); done = 0
+    for field in ('m_PositionCurves', 'm_RotationCurves', 'm_ScaleCurves'):
+        for c in t[field]:
+            if c['path'] not in delay: continue                     # 'polySurface562' and '562/polySurface514' have curves but no object: dead, left alone
+            ks = c['curve']['m_Curve'] if isinstance(c['curve'], dict) else c['curve']
+            assert ks[0]['time'] == 0.0, c['path']
+            if field == 'm_PositionCurves':
+                y0 = ks[0]['value']['y']
+                for k in ks:
+                    if k['value']['y'] > y0:
+                        k['value']['y'] = y0 + (k['value']['y'] - y0) * V5_HEAVE_F
+                        for s in ('inSlope', 'outSlope'): k[s]['y'] *= V5_HEAVE_F
+            d = delay[c['path']]; first = _copy.deepcopy(ks[0])
+            for k in ks: k['time'] += d
+            for a in first['value']: first['inSlope'][a] = first['outSlope'][a] = 0.0; ks[0]['inSlope'][a] = 0.0
+            if d > 1e-3: ks.insert(0, first)
+            done += 1
+    assert done == 3 * 272, done
+    o.save_typetree(t)
+    print(f'CR1/CR2. ground collapse: {done} curves, upward jump x{V5_HEAVE_F}, starts 0..{V5_RIM_DELAY_CLIP * 10:g} s later from the centre to the rim, pieces flush at t = 0')
+
+
 fix_engine_sounds()   # N4 (3 Dec round 3): supersedes fix_uber_engine() (no longer called, hum restored by leaving it alone)
 fix_rise_timing()   # Phase 1 (22 Dec): donor IdleRaf 0.9, earlier Horn/AIEnable/RiseFinished + StartTimer (paired with fix_rise_hotstart_timer below)
 fix_engine_idle_hum()   # 6 Dec night (user): engine loop on the Hips 'Engine' source, which had no clip
@@ -1984,7 +2152,7 @@ fix_lamp_night_parity()
 fix_rising_music()
 fix_rising_music_3d()   # 6 Dec: stereo with volume by distance (was defined, not called)
 fix_uber_red_optout()
-fix_rising_music_pilot_mute()   # P5-C2 after the red-lamp opt-out (that fix asserts the pristine preload table size)
+# fix_rising_music_pilot_mute()   # P5-C2: dropped 25 Dec, the user wants a pilot to hear the music of their own rise (WA3)
 fix_rise_shell_none()   # 17 Dec: after the red-lamp opt-out (root GameObject component count) and the pilot mute (preload table)
 fix_rise_hotstart_timer()   # Phase 1 (22 Dec): after fix_rise_shell_none (preload table); unlocks walking 21 s after RiseFinished (when heatrays finish deploying)
 fix_rise_hole_portal()
@@ -1993,7 +2161,14 @@ fix_rise_hole_nodecals()
 fix_rise_smoke()
 fix_rise_hole_radius()  # CR1 (23 Dec): 50% aligned crater (Ground_Mask + Middle + Sinkhole_Mesh_Sides + 8 smoke emitters) BEFORE fix_rise_hole_close
 fix_rise_hole_close()   # P11 (5 Dec): after smoke & radius fixes, so the 50%-aligned emitters are recorded accurately
-fix_rise_cracks_fade_in()   # CR2 (23 Dec): Middle rises smoothly out of the road over 0..4.5 s as the tremor builds
+# fix_rise_cracks_fade_in()   # CR2 of 23 Dec: superseded by fix_rise_collapse (the game now cuts a real hole at t = 0)
+fix_rise_collapse()   # CR1/CR2 (25 Dec)
+fix_rising_music_own_start()   # WA3 (25 Dec): after fix_rising_music_3d
+fix_horn_banks()   # HO2/HO3 (25 Dec)
+fix_engine_after_rise()   # HO4 (25 Dec): after fix_rise_hotstart_timer
+fix_tank_resistance()   # TK1 (25 Dec)
+fix_probe_head_first_person()   # PR1/PR2 (25 Dec): after every fix that reads the probe rig
+fix_probe_door_run_up()   # PR3 (25 Dec)
 fix_vfx_runtime_version()   # 17 Dec: game update 27459165 (VFX Graph runtime 43)
 fix_storm_texture_streaming()   # 17 Dec: storm looked low resolution after the update (hypothesis)
 fix_bundle_unity_version()   # 23 Dec: game update 27615308 (TripodModRegistry.BundleUnityVersion1222 checks UnityFS header)
