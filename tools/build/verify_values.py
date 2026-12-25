@@ -80,7 +80,7 @@ CHECKS = [
     ('4b LightningSounds', 859355710557206671, lambda t: t['MaxDistance'] == 6000.0 and t['Priority'] == 0),
     ('5 finger chains', -1761420645069597822, lambda t: len(t['chains']) == 6 and t['bonesAreAnimated'] == 0),
     ('5b trackers empty', -7331443826777326356, lambda t: len(t['trackers']) == 0),
-    ('6 uber horns left as the Uberpod clips (17 Dec: fix 6 no longer applied)', -7847938041944315642, lambda t: len(t['UberHornClose']) == 27 and len(t['UberHornDistant']) == 16),
+    ('6 uber horn banks = the 2005 clips (25 Dec)', -7847938041944315642, lambda t: t['UberHornClose'] == t['healthyhorns'] and len(t['UberHornDistant']) == 8 and all(x in t['distanthorns'] for x in t['UberHornDistant'])),
     ('7 HumansInCages[15] figure', -2084668369288665548, lambda t: t['HumansInCages'][15]['m_PathID'] == 5019747067920670272),
     ('10 freeLookKey Alt', -2084668369288665548, lambda t: t['freeLookKey'] == 308),
     ('8 cage npcs 6 null + 7', -5561569826777952870, lambda t: len(t['npcs']) == 13 and [x['m_PathID'] for x in t['npcs'][:6]] == [0] * 6),
@@ -162,8 +162,8 @@ CHECKS = [
     ('WA3 Music plays on awake', 2953550898714604329, lambda t: t['m_PlayOnAwake'] and t['m_Enabled'] and t['MaxDistance'] == 900.0 and not t['Mute']),
     ('WA3 Music under the Sinkhole object', -1678607661219851672, lambda t: t['m_Father']['m_PathID'] == -4928634838486288229),
     ('WA3 Sinkhole object lists Music', -4928634838486288229, lambda t: [c['m_PathID'] for c in t['m_Children']].count(-1678607661219851672) == 1),
-    ('HO2/HO3 horn banks', -7847938041944315642, lambda t: t['NormalHorn'] == 1 and t['recallHorns'] == t['healthydistanthorns'] == t['healthyhorns'] and len(t['healthyhorns']) == 8 and t['damagedhorns'] == t['UberHornClose']
-        and t['damageddistanthorns'] == t['UberHornClose'] and len(t['distanthorns']) == 9 and t['recallHornsClose'] == t['healthyhorns'] and not any(t[k] for k in ('recallOrderHorns', 'crowdSpottedHorns', 'battleHorns', 'answerHorns'))),
+    ('HO2/HO3 horn banks', -7847938041944315642, lambda t: t['NormalHorn'] == 1 and t['recallHorns'] == t['healthydistanthorns'] == t['healthyhorns'] and len(t['healthyhorns']) == 8 and len(t['damagedhorns']) == len(t['damageddistanthorns']) == 8
+        and t['damagedhorns'] != t['healthyhorns'] and len(t['distanthorns']) == 9 and t['recallHornsClose'] == t['healthyhorns'] and not any(t[k] for k in ('recallOrderHorns', 'crowdSpottedHorns', 'battleHorns', 'answerHorns'))),
     ('HO4 loops checked while piloting (PlayerUI event)', _v5_pid('engine-keep-alive'), lambda t: t['m_GameObject']['m_PathID'] == -906925064658355380 and t['m_Enabled'] and [c['m_MethodName'] for k in ('OnEnabled', 'Repeater') for c in t[k]['m_PersistentCalls']['m_Calls']] == ['EnsureMovementAudioPlayingLocal'] * 2),
     ('HO4 PlayerUI lists the event', -906925064658355380, lambda t: _v5_pid('engine-keep-alive') in [c['component']['m_PathID'] for c in t['m_Component']]),
     ('Rise horn near and far on one clip', -7331443826777326356, lambda t: t['HornClose']['m_PathID'] == t['HornFar']['m_PathID'] == 7425352382302704557),
@@ -171,8 +171,10 @@ CHECKS = [
     ('Rise: no toe points, pod stays centred', -7331443826777326356, lambda t: t['riseFrontToes29'] == []),
     ('Rising music starts with the ground (no lead silence)', 8682140904801167116, lambda t: abs(t['m_Length'] - 143.23) < 0.1),
     ('PR1 probe Body keeps its shadow', -7737457825553594360, lambda t: t['m_CastShadows'] == 1 and t['m_Enabled']),
-    ('HO2 Uberpod horn event', _v5_pid('uber-horn-event'), lambda t: t['m_GameObject']['m_PathID'] == 3428292859290693967 and [(c['m_MethodName'], c['m_Mode'], c['m_Arguments']['m_BoolArgument']) for k in ('OnEnabled', 'Repeater')
-        for c in t[k]['m_PersistentCalls']['m_Calls']] == [('set_NetworkNormalHorn', 6, 0)] * 2 and t['DelayedOnEnabled']['m_PersistentCalls']['m_Calls'][0]['m_MethodName'] == 'EnsureMovementAudioPlayingLocal'),
+    ('HO2 Uberpod horn event: the three horn sources tuned to 0.8', _v5_pid('uber-horn-event'), lambda t: t['m_Enabled'] == 1 and t['m_GameObject']['m_PathID'] == 3428292859290693967 and all(
+        [(c['m_Target']['m_PathID'], c['m_MethodName'], c['m_Mode'], round(c['m_Arguments']['m_FloatArgument'], 3)) for c in t[k]['m_PersistentCalls']['m_Calls']]
+        == [(p, 'set_pitch', 4, f) for p in (7102839170805325963, -7966745034851916917, -6487275203399463763)] for k, f in (('OnEnabled', 0.8), ('Repeater', 0.8), ('OnDisabled', 1.0)))
+        and t['DelayedOnEnabled']['m_PersistentCalls']['m_Calls'][0]['m_MethodName'] == 'EnsureMovementAudioPlayingLocal'),
     ('HO2 Uberpod head lists the event', 3428292859290693967, lambda t: _v5_pid('uber-horn-event') in [c['component']['m_PathID'] for c in t['m_Component']] and not t['m_IsActive']),
     ('HO4 engine timer 23 s after RiseFinished', _v5_pid('engine-after-rise'), lambda t: t['seconds'] == 23 and t['startAtRuntime'] == 0 and [c['m_MethodName'] for c in t['onTimerEnd']['m_PersistentCalls']['m_Calls']] == ['EnsureMovementAudioPlayingLocal', 'set_volume']
         and abs(t['onTimerEnd']['m_PersistentCalls']['m_Calls'][1]['m_Arguments']['m_FloatArgument'] - 0.6) < 1e-6),

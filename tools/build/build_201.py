@@ -1963,11 +1963,17 @@ def _v5_add_component(go_id, tmpl_id, tag, data):                    # new compo
         elif v['preloadIndex'] >= end: v['preloadIndex'] += 1
     ab.save_typetree(tab); return pid
 
-# HO2 (Uberpod plays the 2005 horns) + HO3 (distant horns mixed into close ones).
+# HO2 (the Uberpod's horns) + HO3 (distant horns mixed into close ones).
 # TripodAIController.SelectLegacy2005CloseHorn picks the bank: probe or aliens out -> recallHornsClose (05recall1/2, which sound far away);
-# NormalHorn == 0 -> damagedhorns; else healthyhorns. Nothing in the game sets NormalHorn to 0 for this mod, so the damaged bank is free to hold the
-# Uberpod's own horns: an OnEnableEvent on the Uberpod-only head collider keeps NormalHorn 0 (Repeater 0.5 s, because AI horns set it to 1).
-# The order horns (crowdSpotted / battle / answer) hold the 05close clips and are played directly; empty arrays fall back to the bank choice above.
+# NormalHorn == 0 -> damagedhorns; else healthyhorns. It never looks at the Uberpod. The order horns (crowdSpotted / battle / answer) are played
+# directly; empty arrays fall back to the bank choice.
+# The 2005 build had no Uberpod horns of its own: its code (PlayRandomCloseHorn, isuber) plays UberHornClose, the same 27 recordings as the Elderpod's
+# Uberpod (audio compared, 25 Dec), which is what the user hears as "the elde uberpod horns". So the Uberpod gets the 2005 horns, tuned lower: every
+# horn, whatever bank the code picks, leaves through three AudioSources that only the horn code uses and whose pitch nothing in the game sets. An
+# OnEnableEvent on the Uberpod-only head collider sets it (Repeater 0.5 s) on each computer by itself. UberHornClose / UberHornDistant hold the 2005 clips
+# too, so the result is the same if the game reads those banks again. (test-v05/v06 switched NormalHorn to reach a second bank; Recall slipped past it.)
+UBER_HORN_PITCH = 0.8                      # about 4 semitones lower and a quarter longer
+HORN_SOURCES = {'hornclosest': 7102839170805325963, 'hornclose': -7966745034851916917, 'hornfar': -6487275203399463763}
 V5_UBER_HEAD_GO = 3428292859290693967      # HeadCollider (1): off until ConvertToUber
 V5_ONENABLE_TMPL = 6522251508169140550     # OnEnableEvent on AnimLightProps (1)
 AI_TYPE = 'TripodAIController, Assembly-CSharp'
@@ -1975,7 +1981,7 @@ def fix_horn_banks():
     o = objs[AI_ID]; t = tree(o)
     assert t['NormalHorn'] == 0 and len(t['healthyhorns']) == 8 and len(t['healthydistanthorns']) == 8 and len(t['UberHornClose']) == 27 and len(t['UberHornDistant']) == 16
     assert len(t['recallHornsClose']) == 2 and t['recallHorns'] == t['recallHornsClose'] == t['recallOrderHorns']
-    cp = lambda k: [dict(x) for x in t[k]]
+    cp = lambda k: [dict(x) for x in t[k]]; far = cp('healthydistanthorns')      # 05far1..8
     # test-v06 (user: "recall and battle are still far away sounds"): 05recall1/2 are recordings of a distant horn, so the Recall order now has no clips
     # of its own and falls back to recallHornsClose (close recordings; on an Uberpod too). Other pods answer an order through PlayHornDelayed, which picks by distance:
     # < 250 m close bank, 250-600 m the *distanthorns banks (CmdPlayRandomHorn), >= 600 m distanthorns. The middle range gets the close recordings
@@ -1983,18 +1989,20 @@ def fix_horn_banks():
     t['recallOrderHorns'] = []
     t['recallHornsClose'] = cp('healthyhorns')      # never empty: PlayRecallHornLocal28 (aliens or probe coming back) is silent then; the Recall order reads it too
     t['healthydistanthorns'] = cp('healthyhorns'); t['recallHorns'] = cp('healthyhorns')
-    t['damagedhorns'] = cp('UberHornClose'); t['damageddistanthorns'] = cp('UberHornClose')
+    t['UberHornClose'] = cp('healthyhorns'); t['UberHornDistant'] = far
     for k in ('crowdSpottedHorns', 'battleHorns', 'answerHorns'):
         assert len(t[k]) == 8, k; t[k] = []
     t['NormalHorn'] = 1; o.save_typetree(t)
     g = tree(objs[V5_UBER_HEAD_GO]); assert g['m_Name'] == 'HeadCollider (1)' and not g['m_IsActive']
     assert cls(objs[V5_ONENABLE_TMPL]) == 'OnEnableEvent'
-    d = _copy.deepcopy(tree(objs[V5_ONENABLE_TMPL])); off = lambda: _v5_call(AI_ID, AI_TYPE, 'set_NetworkNormalHorn', 6, b=0)
+    d = _copy.deepcopy(tree(objs[V5_ONENABLE_TMPL]))
+    for k, p in HORN_SOURCES.items(): assert t[k]['m_PathID'] == p and tree(objs[p])['m_Pitch'] == 1.0, k
+    tune = lambda f: [_v5_call(p, 'UnityEngine.AudioSource, UnityEngine', 'set_pitch', 4, f=f) for p in HORN_SOURCES.values()]
     ev = lambda *c: {'m_PersistentCalls': {'m_Calls': list(c)}}
-    d.update(m_Enabled=1, OnEnabled=ev(off()), Repeater=ev(off()), OnDisabled=ev(), delayed=1, delay=1.0,
+    d.update(m_Enabled=1, OnEnabled=ev(*tune(UBER_HORN_PITCH)), Repeater=ev(*tune(UBER_HORN_PITCH)), OnDisabled=ev(*tune(1.0)), delayed=1, delay=1.0,
              DelayedOnEnabled=ev(_v5_call(AI_ID, AI_TYPE, 'EnsureMovementAudioPlayingLocal', 1)))      # HO4: engine and walk back on after the conversion
     pid = _v5_add_component(V5_UBER_HEAD_GO, V5_ONENABLE_TMPL, 'uber-horn-event', d)
-    print(f'HO2/HO3. horn banks: close and 250-600 m = 05close, damaged banks = Uberpod close horns (27), all order horns incl. Recall -> bank choice; Uberpod event {pid}')
+    print(f'HO2/HO3. horn banks: close and 250-600 m = 05close, Uberpod banks = 05close / 05far, all order horns incl. Recall -> bank choice; Uberpod event {pid}: horn sources at pitch {UBER_HORN_PITCH}')
 
 # HO4: RiseFinished sets the walk and engine volumes to 0 and only the hot start brings them back (all to 1.0, so the engine hum loses its 0.6).
 # Two seconds after the hot start, make sure both loops play and put the hum back to its level. The Ensure method keeps quiet when the tripod is
