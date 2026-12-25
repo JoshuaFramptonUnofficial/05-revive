@@ -2093,9 +2093,10 @@ def fix_probe_head_first_person():
     tf['m_Children'] = [c for c in tf['m_Children'] if c['m_PathID'] != tid]; fa.save_typetree(tf)
     h = objs[PROBE_HEAD_T]; th = tree(h); th['m_Children'].append(V5_PP(tid)); h.save_typetree(th)
     tb['m_Father'] = V5_PP(PROBE_HEAD_T); b.save_typetree(tb)
-    # test-v06: the head sometimes stayed away in third person. The pilot code hides a shadow-casting renderer by switching it to "shadows only" and
-    # back, but one without shadows by forceRenderingOff. Give Body no shadow, so it takes the second, simpler way (Body.003 keeps the neck's shadow).
-    ro = objs[-7737457825553594360]; assert r['m_CastShadows'] == 1; r['m_CastShadows'] = 0; ro.save_typetree(r)
+    # test-v06c: the object itself must sit ON the head. WotWSmartAnimationGovernor.TickSkinnedMeshes (game) tests the renderer's own Transform, not its
+    # bones: more than 20 m from the camera and hidden behind something -> forceRenderingOff. The old rig-root offset (140 units) times the bone scale put
+    # it 3 km away, so the head vanished in third person whenever terrain covered that spot (seen in a live recording).
+    tb['m_LocalPosition'] = {'x': 0.0, 'y': 0.0, 'z': 0.0}; b.save_typetree(tb)
     print('PR1/PR2. probe mesh Body moved under the head bone, so the game hides it from the pilot\'s own first-person camera')
 
 # PR3: a piloted probe breaks a door only with boost + forward held and the head moving forward at 0.75 m/s or more within the last 0.35 s

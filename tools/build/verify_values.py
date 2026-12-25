@@ -170,7 +170,7 @@ CHECKS = [
     ('Rise horn clip is hornyHorns', 7425352382302704557, lambda t: abs(t['m_Length'] - 13.9) < 0.2 and t['m_Name'] in ('05risehorn', 'horn_closeRng_healthy_1')),
     ('Rise: no toe points, pod stays centred', -7331443826777326356, lambda t: t['riseFrontToes29'] == []),
     ('Rising music starts with the ground (no lead silence)', 8682140904801167116, lambda t: abs(t['m_Length'] - 143.23) < 0.1),
-    ('PR1 probe Body hides without the shadow route', -7737457825553594360, lambda t: t['m_CastShadows'] == 0 and t['m_Enabled']),
+    ('PR1 probe Body keeps its shadow', -7737457825553594360, lambda t: t['m_CastShadows'] == 1 and t['m_Enabled']),
     ('HO2 Uberpod horn event', _v5_pid('uber-horn-event'), lambda t: t['m_GameObject']['m_PathID'] == 3428292859290693967 and [(c['m_MethodName'], c['m_Mode'], c['m_Arguments']['m_BoolArgument']) for k in ('OnEnabled', 'Repeater')
         for c in t[k]['m_PersistentCalls']['m_Calls']] == [('set_NetworkNormalHorn', 6, 0)] * 2 and t['DelayedOnEnabled']['m_PersistentCalls']['m_Calls'][0]['m_MethodName'] == 'EnsureMovementAudioPlayingLocal'),
     ('HO2 Uberpod head lists the event', 3428292859290693967, lambda t: _v5_pid('uber-horn-event') in [c['component']['m_PathID'] for c in t['m_Component']] and not t['m_IsActive']),
@@ -180,6 +180,7 @@ CHECKS = [
     ('TK1 heat-ray blasts hit military vehicles (130), death explosion unchanged', -3941246682695787874, lambda t: t['sparesFriendlyMilitary'] == 0 and _tk1_counts() == {0: 130, 1: 1}),
     ('PR3 probe acceleration 1.25 (door run-up)', -3633558116567147062, lambda t: t['acceleration'] == 1.25),
     ('PR1 probe Body mesh under the head bone', 5795712317114935082, lambda t: any(tree_go_name(c['m_PathID']) == 'Body' for c in t['m_Children'])),
+    ('PR1 probe Body object exactly on the head bone', 8314395808139335497, lambda t: t['m_Father']['m_PathID'] == 5795712317114935082 and all(t['m_LocalPosition'][a] == 0 for a in 'xyz')),
     ('P5-B2 hole gate curve', -3130467568247269541, lambda t: [(c['attribute'], c['classID'], [k['value'] for k in c['curve']['m_Curve']]) for c in t['m_FloatCurves']] == [('m_Enabled', 114, [0.0, 1.0, 0.0])] and abs(t['m_FloatCurves'][0]['curve']['m_Curve'][1]['time'] - 0.45) < 1e-4),   # third key = P11 off at 150 s
     ('P5-B2 gate script = volume', -3130467568247269541, lambda t: t['m_FloatCurves'][0]['script']['m_PathID'] == 1232978354437531182),
     ('P5-B shaft no decals', -706839795053427367, lambda t: '_DISABLE_DECALS' in t['m_ValidKeywords'] and t['m_CustomRenderQueue'] == 2000 and floats(t, '_SupportDecals') == [0.0]),
