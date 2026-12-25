@@ -13,7 +13,7 @@
   "_doc": "both editions: fix_rising_music() in scratch/P3a/fixes_p3a.py",
   "src": "extra-assets/04_Rising_Old.ogg",
   "quality": 70,
-  "lead_silence": 29.0,
+  "lead_silence": 0.0,
   "clip": 8682140904801167116,
   "old_name": "Loop_Atrocious_Creature",
   "new_name": "04_Rising_Old"

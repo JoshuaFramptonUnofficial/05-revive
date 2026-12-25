@@ -1675,7 +1675,7 @@ RH_DAT_SINK, RH_DAT_FX = 4147863179953254414, -6540112717637794299      # Destro
 # 6 Dec (user): the whole rise hole 20% smaller in radius. The Sinkhole root has no Quake curves (the clip keys only the 'Middle/polySurface...' chunks),
 # so scaling its x/z shrinks the chunk ring, shaft, mask, VFX smoke boxes and rim emitters together; y stays (all the plane heights above are exact).
 # The opening's centre (mask AABB centre, Sinkhole-local) stays where it is, so the hole shrinks around its own middle.
-RH_RADIUS_F = 0.50   # CR1 (23 Dec, Phase 4): 50% crater size (~41.3 x 49.6 m, comfortably wider than ~24 m tripod footprint) while
+RH_RADIUS_F = 0.68   # 25 Dec (test-v06): between the 0.85 of 2.2.1 and the 0.50 of test-u/v (about 56 x 67 m), the user's choice. Was: RH_RADIUS_F = 0.50   # CR1 (23 Dec, Phase 4): 50% crater size (~41.3 x 49.6 m, comfortably wider than ~24 m tripod footprint) while
                      # keeping the original cracked outline (NOT an oval) by scaling Ground_Mask, Middle (272 cracked chunks), and
                      # Sinkhole_Mesh_Sides TOGETHER in X/Z around the opening's centre, plus pulling the 8 smoke emitters inward.
 RH_CRACK_START_DROP_M = 0.90   # CR2 (23 Dec, Phase 4): Middle starts 0.90 m lower (-1.4 m) at t=0 and rises smoothly to +0.15 m over 4.5 s
@@ -1976,8 +1976,14 @@ def fix_horn_banks():
     assert t['NormalHorn'] == 0 and len(t['healthyhorns']) == 8 and len(t['healthydistanthorns']) == 8 and len(t['UberHornClose']) == 27 and len(t['UberHornDistant']) == 16
     assert len(t['recallHornsClose']) == 2 and t['recallHorns'] == t['recallHornsClose'] == t['recallOrderHorns']
     cp = lambda k: [dict(x) for x in t[k]]
-    t['recallHornsClose'] = cp('healthyhorns'); t['recallHorns'] = cp('healthydistanthorns')      # recallOrderHorns (the Recall order itself) stays
-    t['damagedhorns'] = cp('UberHornClose'); t['damageddistanthorns'] = cp('UberHornDistant')
+    # test-v06 (user: "recall and battle are still far away sounds"): 05recall1/2 are recordings of a distant horn, so the Recall order now has no clips
+    # of its own and falls back to recallHornsClose (close recordings; on an Uberpod too). Other pods answer an order through PlayHornDelayed, which picks by distance:
+    # < 250 m close bank, 250-600 m the *distanthorns banks (CmdPlayRandomHorn), >= 600 m distanthorns. The middle range gets the close recordings
+    # (the source still fades with distance); only pods past 600 m keep the 05far ones.
+    t['recallOrderHorns'] = []
+    t['recallHornsClose'] = cp('healthyhorns')      # never empty: PlayRecallHornLocal28 (aliens or probe coming back) is silent then; the Recall order reads it too
+    t['healthydistanthorns'] = cp('healthyhorns'); t['recallHorns'] = cp('healthyhorns')
+    t['damagedhorns'] = cp('UberHornClose'); t['damageddistanthorns'] = cp('UberHornClose')
     for k in ('crowdSpottedHorns', 'battleHorns', 'answerHorns'):
         assert len(t[k]) == 8, k; t[k] = []
     t['NormalHorn'] = 1; o.save_typetree(t)
@@ -1988,7 +1994,7 @@ def fix_horn_banks():
     d.update(m_Enabled=1, OnEnabled=ev(off()), Repeater=ev(off()), OnDisabled=ev(), delayed=1, delay=1.0,
              DelayedOnEnabled=ev(_v5_call(AI_ID, AI_TYPE, 'EnsureMovementAudioPlayingLocal', 1)))      # HO4: engine and walk back on after the conversion
     pid = _v5_add_component(V5_UBER_HEAD_GO, V5_ONENABLE_TMPL, 'uber-horn-event', d)
-    print(f'HO2/HO3. horn banks: probe/alien horns = 05close / 05far, damaged banks = Uberpod horns (27/16), order horns -> bank choice; Uberpod event {pid}')
+    print(f'HO2/HO3. horn banks: close and 250-600 m = 05close, damaged banks = Uberpod close horns (27), all order horns incl. Recall -> bank choice; Uberpod event {pid}')
 
 # HO4: RiseFinished sets the walk and engine volumes to 0 and only the hot start brings them back (all to 1.0, so the engine hum loses its 0.6).
 # Two seconds after the hot start, make sure both loops play and put the hum back to its level. The Ensure method keeps quiet when the tripod is
@@ -2003,6 +2009,40 @@ def fix_engine_after_rise():
         _v5_call(ENGINE_SRC, 'UnityEngine.AudioSource, UnityEngine', 'set_volume', 4, f=ENGINE_VOLUME)]}}
     pid = _v5_add_component(RISE_ANIM_GO, RISE_TIMER_TEMPLATE, 'engine-after-rise', d)
     print(f'HO4. Timer {pid} ({V5_ENGINE_TIMER_S} s after RiseFinished): walk + engine loops on, engine volume {ENGINE_VOLUME}')
+
+# HO4, second part (user, test-v05: the engine sometimes stays silent until the heat rays come out). Taking out the heat rays re-applies the camera, and
+# that calls EnsureMovementAudioPlayingLocal, which restarts loops that stopped. Do the same every 0.5 s (OnEnableEvent.Repeater) while this computer's
+# player pilots the pod: PlayerUI is only on then. The method itself stays quiet during the rise and leaves range-gated loops alone.
+V6_PLAYER_UI_GO = -906925064658355380
+def fix_engine_keep_alive():
+    g = tree(objs[V6_PLAYER_UI_GO]); assert g['m_Name'] == 'PlayerUI' and not g['m_IsActive']
+    d = _copy.deepcopy(tree(objs[V5_ONENABLE_TMPL])); ev = lambda *c: {'m_PersistentCalls': {'m_Calls': list(c)}}
+    call = lambda: _v5_call(AI_ID, AI_TYPE, 'EnsureMovementAudioPlayingLocal', 1)
+    d.update(m_Enabled=1, OnEnabled=ev(call()), Repeater=ev(call()), OnDisabled=ev(), DelayedOnEnabled=ev(), delayed=0, delay=0.0)
+    pid = _v5_add_component(V6_PLAYER_UI_GO, V5_ONENABLE_TMPL, 'engine-keep-alive', d)
+    print(f'HO4. PlayerUI event {pid}: walk + engine loops checked twice a second while piloting')
+
+# Rising horn (user, 25 Dec: "a distant quiet one", wants the pack's hornyHorns in both editions). TripodRiseManager.Horn plays HornClose under 250 m and
+# HornFar from there on (HornSuperFar on top past 600 m). HornClose's clip is used by nothing else, so it gets hornyHorns (the OG edition already does
+# this through editions.json) and HornFar points at the same loud clip. The old HornFar clip stays as it is: four other sources use it.
+V6_RISE_HORN_CLIP = 7425352382302704557
+V6_RISE_MANAGER = -7331443826777326356
+def fix_rise_horn():
+    o = objs[V6_RISE_MANAGER]; t = tree(o); assert cls(o) == 'TripodRiseManager'
+    assert t['HornClose']['m_PathID'] == V6_RISE_HORN_CLIP and t['HornFar']['m_PathID'] == 1840338292820522878
+    t['HornFar'] = V5_PP(V6_RISE_HORN_CLIP); o.save_typetree(t)
+    if EDITION != 'og':
+        co = objs[V6_RISE_HORN_CLIP]; assert tree(co)['m_Name'] == 'horn_closeRng_healthy_1'
+        data, info = make_fsb5(os.path.join(EDITIONS['pack_root'], 'horns/hornyHorns.ogg'), quality=70, gain_db=14.0, limit_db=-1.0)
+        replace_clip_data(co, data, '05risehorn')
+    print('Rise horn: hornyHorns (+14 dB, -1 dB ceiling; OG edition: its own entry) near and far')
+
+# The pod stood beside the middle of the hole: TripodRiseManager.ServerTryCraterShift29 (new in the game) pushes a rising pod up to 30 m forward, 5 m
+# sideways and turns it up to 15 degrees until its front toes clear the rim. Without front toe points it returns before moving anything.
+def fix_rise_keep_centred():
+    o = objs[V6_RISE_MANAGER]; t = tree(o); assert len(t['riseFrontToes29']) == 6 and t['riseMaxForwardShift29'] == 30.0
+    t['riseFrontToes29'] = []; o.save_typetree(t)
+    print('Rise: riseFrontToes29 emptied, the pod stays in the middle of its hole')
 
 # WA3: Sinkhole.Awake / Update now own Sinkhole.musics: they force it to 2D and set its volume to 0 while the local player pilots any pod, and
 # RisingSequenceSync stops every sinkholeAudio source when the tripod is up. Take the Music source out of both references and let it start by itself
@@ -2053,6 +2093,9 @@ def fix_probe_head_first_person():
     tf['m_Children'] = [c for c in tf['m_Children'] if c['m_PathID'] != tid]; fa.save_typetree(tf)
     h = objs[PROBE_HEAD_T]; th = tree(h); th['m_Children'].append(V5_PP(tid)); h.save_typetree(th)
     tb['m_Father'] = V5_PP(PROBE_HEAD_T); b.save_typetree(tb)
+    # test-v06: the head sometimes stayed away in third person. The pilot code hides a shadow-casting renderer by switching it to "shadows only" and
+    # back, but one without shadows by forceRenderingOff. Give Body no shadow, so it takes the second, simpler way (Body.003 keeps the neck's shadow).
+    ro = objs[-7737457825553594360]; assert r['m_CastShadows'] == 1; r['m_CastShadows'] = 0; ro.save_typetree(r)
     print('PR1/PR2. probe mesh Body moved under the head bone, so the game hides it from the pilot\'s own first-person camera')
 
 # PR3: a piloted probe breaks a door only with boost + forward held and the head moving forward at 0.75 m/s or more within the last 0.35 s
@@ -2166,6 +2209,9 @@ fix_rise_collapse()   # CR1/CR2 (25 Dec)
 fix_rising_music_own_start()   # WA3 (25 Dec): after fix_rising_music_3d
 fix_horn_banks()   # HO2/HO3 (25 Dec)
 fix_engine_after_rise()   # HO4 (25 Dec): after fix_rise_hotstart_timer
+fix_engine_keep_alive()   # HO4 (test-v06): after fix_horn_banks (same event template)
+fix_rise_horn()   # test-v06
+fix_rise_keep_centred()   # test-v06
 fix_tank_resistance()   # TK1 (25 Dec)
 fix_probe_head_first_person()   # PR1/PR2 (25 Dec): after every fix that reads the probe rig
 fix_probe_door_run_up()   # PR3 (25 Dec)
