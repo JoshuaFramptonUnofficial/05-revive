@@ -1,38 +1,69 @@
+REDISTRIBUTION OF THIS MOD IS STRICTLY PROHIBITED WITHOUT WRITTEN PERMISSION
+FROM FRAMPTON (@framptonbtw).
+
+That covers the mod itself, built .wotwmod files, bundles, mirrors, repacks,
+and the closed-source 3D models worked on by Frampton and ZTMY. Do not re-upload
+them anywhere. Link to the official release page instead.
+
+--------------------------------------------------------------------------------
+
 05 Revive Source License
 
-Copyright (c) 2026 @framptonbtw
+Copyright (c) 2026-2027 @framptonbtw
+Closed-source 3D models and art: copyright (c) their respective authors
+(Frampton / @framptonbtw and ZTMY). All rights reserved.
 
-This license covers only the original scripts, data changes and text in this
-repository. It does not cover the game "The War of the Worlds: Red Horizon",
-its assets, the original "2005 Tripod Restored" bundle, the 2005 sound pack or
-anything else made by other people. Those belong to their owners and are not
-included here. You need your own copies.
+What this license covers
+Only the original scripts, data changes and text in this repository.
 
-You may:
-1. Read, study, build and modify this source for your own personal use.
-2. Submit pull requests. By submitting one you give the project owner the right
-   to use, change and release your contribution as part of Project 05 Revive,
-   and you confirm it is your own work and you are allowed to share it.
-3. Use small parts of the code to learn from or to write your own, different
-   tools, as long as you credit this project (see 5).
+What is NOT covered (closed source / third-party)
+- The game "The War of the Worlds: Red Horizon" and its assets.
+- The original "2005 Tripod Restored" 1.3.1 bundle (EldeBH and Flipswitch Games).
+- All 3D models, textures, meshes and art worked on by Frampton (@framptonbtw)
+  and ZTMY. These are closed source and are NOT to be redistributed, ripped,
+  extracted, modified for public release, or reused in any other mod or project
+  at all.
+- The 2005 sound pack and any other files made by other people.
+
+Everything above belongs to its owners and is not included in this repo. You
+need your own copies where required.
+
+What you may do
+1. Read, study, build and modify the scripts in this repo for your own personal
+   use only.
+2. Fork this repo on GitHub solely to send pull requests back here.
+3. Submit pull requests with source code fixes or improvements. By opening a
+   PR, you confirm the change is your own work (or you have permission to share
+   it) and you give Frampton (@framptonbtw) the right to use, change and release
+   it as part of the mod.
 4. Feature the mod in videos, streams, posts and screenshots, including ones
-   that earn money (ads, sponsorships, memberships, donations). This is
-   encouraged. The only requirements are in 5.
+   that make money (ads, sponsorships, memberships, donations). Just follow the
+   credit and link rules below.
 
-You may not:
-5. Publish any such work, or any mod, fork or other work that uses this code,
-   without clear credit ("Project 05 Revive by @framptonbtw", plus model credit:
-   EldeBH and Flipswitch Games) and a link to the official download page or this
-   repository. In a video, put it in the description.
-6. Distribute, upload or host built mod files (.wotwmod) or bundles made from
-   this source, including builds of a fork, without written permission from the
-   project owner. Link to the official download (the Releases page of this repository or the project website) instead.
-7. Sell the mod, its source or builds of it, or charge for access to them.
-8. Remove or hide this license or the credits.
+What you may NOT do
+5. Redistribute, re-upload, mirror, repack or host this mod, any built .wotwmod
+   file, any bundle made from this repo, or any modpack/collection containing
+   it without written permission from Frampton (@framptonbtw). This includes
+   builds of a fork, even for free and even with credit. Link to the official
+   download page instead.
+6. Redistribute, extract, rip, upload or reuse any 3D model, mesh, texture or
+   other closed-source asset worked on by Frampton (@framptonbtw) or ZTMY, in
+   whole or in part, for any reason without permission from its creator.
+7. Publish a competing mod, fork or download built from this code without
+   written permission from Frampton (@framptonbtw). If you only want to learn
+   from the scripts for your own separate tool, keep copied snippets small and
+   credit this project (see rule 8).
+8. Publish anything allowed here (including videos, streams and posts) without
+   clear credit ("05 Revive: Reborn / Project 05 Revive by @framptonbtw and
+   ZTMY", plus base model credit: EldeBH and Flipswitch Games) and a link to
+   the official Releases page or website. For videos, put it in the description.
+9. Sell the mod, its source, builds of it or any of its assets, or put any of
+   them behind a paywall, early access tier or donation lock.
+10. Remove, edit out or hide this license or any credits.
 
-Forks on GitHub for the purpose of making pull requests are fine.
+Breaking any of these terms ends your permission under this license immediately.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE AUTHOR IS
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE AUTHORS ARE
 NOT LIABLE FOR ANY DAMAGE, INCLUDING LOST SAVES OR A BROKEN GAME INSTALL.
 
-Permission for anything not allowed above: ask on Discord, @framptonbtw.
+For permission or anything else: message @framptonbtw on Discord.
